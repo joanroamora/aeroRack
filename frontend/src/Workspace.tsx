@@ -31,7 +31,10 @@ import {
   type Copy,
   type Unit,
   type Rack,
+  type Language,
 } from "./model"
+import { Details } from "./inventory/Details"
+import { stockText, type Layer, type Stock } from "./inventory/model"
 const PlanArt = lazy(() => import("./rendering/PlanArt"))
 
 type Props = {
@@ -45,6 +48,11 @@ type Props = {
   redo?: () => void
   error: () => void
   busy: boolean
+  stock?: Stock
+  layer: Layer
+  language: Language
+  selection: string
+  choose: (id: string) => void
 }
 type Drag = { id: number; start: Point; origin: Point; rack?: Rack }
 const zero = { x: 0, y: 0 }
@@ -57,6 +65,10 @@ function Inspector({
   unit,
   choose,
   close,
+  stock,
+  layer,
+  language,
+  alignLeft,
 }: {
   rack: Rack
   level: number
@@ -65,10 +77,14 @@ function Inspector({
   unit: Unit
   choose: (l: number, i: number) => void
   close: () => void
+  alignLeft: boolean
+  stock?: Stock
+  layer: Layer
+  language: Language
 }) {
   const location = rack.levels[level - 1].locations[slot]
   return (
-    <aside className="inspector floating">
+    <aside key={rack.id} className={"inspector floating" + (alignLeft ? " leftInspector" : "")}>
       <div className="inspectorHead">
         <b>Rack {rack.id}</b>
         <button className="icon" aria-label={t.close} onClick={close}>
@@ -92,6 +108,12 @@ function Inspector({
                   aria-label={s.id}
                   title={s.id}
                   key={s.id}
+                  className={
+                    stock
+                      ? (stock[layer].slots[s.id] ? "filled " : "unfilled ") +
+                        (stock.differences[s.id] ? "mismatch" : "")
+                      : undefined
+                  }
                   aria-pressed={s.id === location.id}
                   onClick={() => choose(l.number, i)}
                 />
@@ -111,7 +133,11 @@ function Inspector({
           </span>
         ))}
       </div>
-      <p>{t.drag}</p>
+      {stock ? (
+        <Details stock={stock} layer={layer} id={location.id} language={language} unit={unit} />
+      ) : (
+        <p>{t.drag}</p>
+      )}
     </aside>
   )
 }
@@ -127,14 +153,20 @@ export default function Workspace({
   redo,
   error,
   busy,
+  stock,
+  layer,
+  language,
+  selection,
+  choose,
 }: Props) {
   const view = useRef<HTMLDivElement>(null)
   const [size, resize] = useState({ w: 0, h: 0 })
   const [tool, setTool] = useState<"select" | "pan">("select")
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState(zero)
-  const [selected, select] = useState("")
-  const [slot, setSlot] = useState(0)
+  const selected = selection.split("-")[0]
+  const slot = Number(selection.split("-C")[1] || 1) - 1
+  const s = stockText[language]
   const [help, toggle] = useState(false)
   const [ghost, preview] = useState<{ r: Rack; p: Point; valid: boolean } | null>(null)
   const drag = useRef<Drag | null>(null)
@@ -178,7 +210,8 @@ export default function Workspace({
     toggle(false)
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-rack]")?.dataset.rack
     const rack = tool === "select" ? plan.racks.find((r) => r.id === id) : undefined
-    if (!rack) select("")
+    if (stock && tool === "select" && (e.target as HTMLElement).closest("[data-inbound]")) return
+    if (!rack) choose("")
     drag.current = {
       id: e.pointerId,
       start: { x: e.clientX, y: e.clientY },
@@ -216,14 +249,14 @@ export default function Workspace({
         if (ghost.valid) move(d.rack.id, ghost.p)
         else error()
       } else {
-        select(d.rack.id)
         const rect = view
           .current!.querySelector('[data-rack="' + d.rack.id + '"]')!
           .getBoundingClientRect()
         const offset = h
           ? (e.clientX - rect.left) / rect.width
           : (e.clientY - rect.top) / rect.height
-        setSlot(Math.min(c.columns - 1, Math.max(0, Math.floor(offset * c.columns))))
+        const column = Math.min(c.columns - 1, Math.max(0, Math.floor(offset * c.columns)))
+        choose(d.rack.levels[level - 1].locations[column].id)
       }
     }
     preview(null)
@@ -243,7 +276,7 @@ export default function Workspace({
         className="workspace"
         onKeyDown={(e) => {
           if (e.key === "Escape") {
-            select("")
+            choose("")
             toggle(false)
             drag.current = null
             preview(null)
@@ -272,7 +305,7 @@ export default function Workspace({
             }}
           >
             <Suspense fallback={null}>
-              <PlanArt plan={plan} />
+              <PlanArt plan={plan} stock={stock} level={level} layer={layer} />
             </Suspense>
             <div className="measure horizontal">
               <span>
@@ -305,8 +338,7 @@ export default function Workspace({
                 title={"Rack " + r.id + " · " + t.level + " " + level}
                 onClick={(e) => {
                   if (e.detail === 0) {
-                    select(r.id)
-                    setSlot(0)
+                    choose(r.levels[level - 1].locations[0].id)
                   }
                 }}
                 onKeyDown={(e) => {
@@ -345,14 +377,27 @@ export default function Workspace({
                 style={style({ ...ghost.r.rect, ...ghost.p })}
               />
             )}
-            {plan.gates.map((g) => (
-              <div
-                className="gate"
-                key={g.id}
-                title={t[g.role] + " " + g.id}
-                style={style(g.rect)}
-              />
-            ))}
+            {plan.gates.map((g) =>
+              stock && g.role === "receiving" ? (
+                <button
+                  className={"gate inbound " + (selected === g.id ? "chosen" : "")}
+                  data-inbound={g.id}
+                  key={g.id}
+                  aria-label={t.receiving + " " + g.id}
+                  onClick={() => choose(g.id)}
+                  style={style(g.rect)}
+                >
+                  {stock[layer].slots[g.id] && <Box size={16} />}
+                </button>
+              ) : (
+                <div
+                  className="gate"
+                  key={g.id}
+                  title={t[g.role] + " " + g.id}
+                  style={style(g.rect)}
+                />
+              ),
+            )}
             {plan.stations.map((s) => (
               <div
                 className="gate"
@@ -373,7 +418,7 @@ export default function Workspace({
               aria-pressed={tool === id}
               onClick={() => {
                 setTool(id)
-                select("")
+                choose("")
               }}
             >
               <Icon />
@@ -426,12 +471,29 @@ export default function Workspace({
           )}
         </div>
         <div className="legend floating">
-          {(["racks", "receiving", "dispatch", "chargers"] as const).map((k) => (
-            <span key={k}>
-              <i className={k} />
-              {t[k]}
-            </span>
-          ))}
+          {stock ? (
+            <>
+              <span>
+                <i className="racks" />
+                {s.free}
+              </span>
+              <span>
+                <i className="loaded" />
+                {s.occupiedKey}
+              </span>
+              <span>
+                <i className="issue" />
+                {s.differences}
+              </span>
+            </>
+          ) : (
+            (["racks", "receiving", "dispatch", "chargers"] as const).map((k) => (
+              <span key={k}>
+                <i className={k} />
+                {t[k]}
+              </span>
+            ))
+          )}
         </div>
         <div className="zoom floating">
           <button
@@ -468,6 +530,19 @@ export default function Workspace({
           </button>
         </div>
         {help && <p className="help floating">{t.helpText}</p>}
+        {stock && selection.startsWith("IN") && (
+          <aside className="inspector floating">
+            <div className="inspectorHead">
+              <b>
+                {t.receiving} {selection}
+              </b>
+              <button className="icon" aria-label={t.close} onClick={() => choose("")}>
+                <X />
+              </button>
+            </div>
+            <Details stock={stock} layer={layer} id={selection} language={language} unit={unit} />
+          </aside>
+        )}
         {active && (
           <Inspector
             rack={active}
@@ -475,11 +550,17 @@ export default function Workspace({
             slot={slot}
             unit={unit}
             level={level}
+            alignLeft={
+              size.w > 680 &&
+              pan.x + (active.levels[level - 1].locations[slot].x - c.width / 2) * ratio > 0
+            }
+            stock={stock}
+            layer={layer}
+            language={language}
             choose={(l, i) => {
-              setSlot(i)
-              setLevel(l)
+              choose(active.levels[l - 1].locations[i].id)
             }}
-            close={() => select("")}
+            close={() => choose("")}
           />
         )}
       </div>

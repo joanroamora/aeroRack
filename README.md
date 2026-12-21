@@ -1,6 +1,6 @@
 # Warehouse Project
 
-AeroRack is the working title of the phase 04 planner. It models the geometry of an empty warehouse for later simulated drone inspections. The interface is available in Spanish and English. Technical documentation is in English.
+AeroRack is the working title of the warehouse and inventory simulator. Phase 05 covers geometry, stock and warehouse operations for later simulated drone inspections. The interface is available in Spanish and English. Technical documentation is in English.
 
 ## Start on this Windows workstation
 
@@ -36,6 +36,15 @@ The install command reads requirements.lock and frontend/package-lock.json. Use 
 4. Drag a rack along its assigned aisle or focus the rack and press the arrow keys for 0.1 m steps. The preview marks invalid destinations. The server accepts the complete arrangement atomically. Undo and redo apply to placement. Regeneration resets manual changes after confirmation.
 5. Drag the background to pan, use the wheel or +/- to zoom and fit to recenter. Export downloads the last generated plan, including moves and metric geometry, as JSON. The server has no persistent storage. Reloading starts a fresh example. Reproduce an export through POST /warehouses using its config and moves fields.
 
+## Working with inventory
+
+1. Open **Inventory** on a generated plan. Choose a seed, initial physical occupancy and the exact number of positions with induced WMS differences. **Randomize** initializes both ledgers. **Start empty** leaves all locations empty and retains the catalog.
+2. Toggle **Physical** and **WMS**. Cardboard boxes are amber, containers teal and free positions blue. Red markers identify the operator's test discrepancies. Select a difference to jump to the correct rack and level. Inspect the front view for quantities, package dimensions, volume and a simulated barcode. Switch layers to see the corresponding label.
+3. **Receive** stages a labeled pallet at a free receiving gate. **Put away** moves it to a storage position. **Transfer** moves a stored pallet between positions. **Dispatch** removes it through a shipping gate. Enter or select location IDs, or pick a source or destination on the plan. Enable **Also post to WMS** for each action that should change digital records.
+4. A rack adjustment preserves stock by location ID. Regeneration or a new scenario asks before replacing inventory. Export before refreshing the page to retain the scenario, both ledgers and the event history. See the [replay contract](docs/inventory.md).
+
+![Inventory view](docs/inventory.png)
+
 ## Verification
 
 Run `.\warehouse.cmd check` from the root. It checks the installed Python packages, Ruff, Pytest, ESLint, TypeScript, Vite and Playwright. Browser tests start local servers when needed or reuse an already running pair. They write screenshots and failure evidence under .tmp. The optional manual GitHub Actions workflow uses a Windows runner. This project has no automatic remote trigger.
@@ -44,4 +53,4 @@ See [verification](docs/verification.md), [domain and API](docs/domain.md), [dec
 
 ## Limits
 
-This build covers phases 01–04. It does not simulate stock, missions, charging or physical flights. The counts and floor clearances are modeling choices. They cannot establish structural safety, actual drone capacity, flight feasibility or commercial returns. The local generator supports up to 50,000 positions, constrained further by geometry. Detailed pixel slots are simplified above 3,500 slots per level. The inspector still exposes every position.
+This build covers phases 01–05. It does not simulate missions, charging or physical flights. The counts and floor clearances are modeling choices. They cannot establish structural safety, actual drone capacity, flight feasibility or commercial returns. The local generator supports up to 50,000 positions, constrained further by geometry. Detailed pixel slots are simplified above 3,500 slots per level. The inspector still exposes every position.

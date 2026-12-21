@@ -1,6 +1,6 @@
 # Warehouse Project • Product scope
 
-Working edition 0.2, in English. The original 0.1 masters are preserved in the local wareHouseProjecto_docs.zip archive. This edition incorporates the owner's phase 04 decisions.
+Working edition 0.3, in English. The original 0.1 masters are preserved in the local wareHouseProjecto_docs.zip archive. This edition covers the approved work through phase 05.
 
 ## Purpose
 
@@ -9,6 +9,8 @@ Evaluate a commercial inventory verification service built on purchased drones a
 ## Current delivery
 
 Build a reconfigurable, object-oriented warehouse generator at http://localhost:3030. Allow automatic layout and manual drag adjustments. Make levels readable in a top-down 16-bit pixel style with a rack elevation view. Switch English and Spanish independently of regional units. Keep code and technical documentation in English. Make all dimensions editable. The example in ROADMAP is a test fixture, not a Colombian construction standard.
+
+Phase 05 adds a seeded inventory scenario with a synthetic catalog, labeled pallets, packaged goods, controlled differences and complete pallet movements. Operators can compare physical and WMS layers, inspect a location and choose whether to post each operation to the WMS. These comparisons are scenario diagnostics. They do not measure drone detection accuracy.
 
 ## Product journey through the MVP
 
@@ -20,4 +22,4 @@ Separate physical inventory, WMS records and observations. The simulated sensor 
 
 The 0.1 notes cite unverified TYTO/OTUS rates of COP 2,400–6,000 per staffed position or COP 800–2,000 for client operation and COP 10 million for setup. Do not use these as quotes. Validate service volume, frequency, contract terms, wages, support costs, willingness to pay and savings before estimating profit. Revenue alone cannot establish viability.
 
-No commercial integrations, hardware purchases, physical safety validation, production multi-tenancy, realistic camera claims, SLAM or model training in the initial MVP. Commercial name, pilot site, hardware evidence and verified regional reference data remain open. Architectural or other high-impact changes require owner approval. Routine phase 01–04 work can proceed locally.
+No commercial integrations, hardware purchases, physical safety validation, production multi-tenancy, realistic camera claims, SLAM or model training in the initial MVP. Commercial name, pilot site, hardware evidence and verified regional reference data remain open. Architectural or other high-impact changes require owner approval. Routine phase 01–05 work can proceed locally.

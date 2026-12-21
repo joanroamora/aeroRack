@@ -1,6 +1,6 @@
 # Architecture
 
-Working edition 0.2 • See docs/decisions.md for scope and trade-offs.
+Working edition 0.3 • See docs/decisions.md for scope and trade-offs.
 
 ## Current boundary
 
@@ -8,9 +8,14 @@ A React and TypeScript client uses a PixiJS plan with a DOM interaction layer. R
 
 WarehouseConfig defines the envelope, pallet and slot pitch, level spacing, orientation and resource counts. A LayoutPlanner builds each Warehouse with racks, numbered StorageLevels and unique StorageLocations. A Gate has a receiving or dispatch role. A ChargingStation has capacity. Manual moves are deterministic inputs and are validated like automatic positions. See docs/domain.md for the coordinate contract and validation rules.
 
+## Inventory boundary
+
+POST /inventory/simulate uses the same layout planner. The application constructs a fresh StockLedger with independent PhysicalInventory and WMSInventory records and replays a bounded sequence of commands. An SKU defines a package and its packing capacity. One physical Pallet carries one SKU. WarehouseEvent records the physical item, operator intent and WMS revision after each successful action. The UI holds the accepted command log. See [inventory contract](docs/inventory.md) for replay and validation details.
+
+Only the operator's inventory diagnostics compare physical and digital state directly. Do not pass this endpoint or difference map to a drone or reconciliation service. No observations or mission scores are fabricated in phase 05.
+
 ## Future interfaces, not active services
 
-- PhysicalInventory holds stock by location. WMSInventory has separately versioned expected stock. SKU, Pallet and InventoryItem identify dimensions, labels and declared quantities. WarehouseEvent records receipt, put-away, relocation or dispatch against virtual time.
 - Drone composes an immutable DroneProfile, a Battery, a NavigationStrategy and a SensorAdapter. Keep independent identity and mutable state per unit. Profiles hold price, date, currency, source, mass, dimensions, energy, endurance, power per state, horizontal and vertical speed, reserve, charging, sensors, computing and camera limits. Mark unknown values null or explicitly estimated.
 - The 0.1 candidate list covers Crazyflie 2.1 Brushless, Holybro X500 V2, Holybro PX4 Vision V1.5, ModalAI Starling 2 Max and Skydio R10. Verify availability, evidence of warehouse use, SDK, indoor navigation and suitability before selecting commercial models or tiers. Corvus One is a service reference. No prices or capabilities are asserted.
 - Mission allocates InspectionTasks with priorities and results. Drone state transitions are IDLE → ASSIGNED → NAVIGATING → SCANNING → PROCESSING → NAVIGATING or RETURNING → CHARGING → IDLE, plus PAUSED and FAILED. Reserve calculations must include a feasible return. Use an aisle graph, deterministic route selection and resource reservations for shared space and chargers.

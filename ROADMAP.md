@@ -1,8 +1,8 @@
 # Delivery roadmap
 
-Working edition 0.2 • The current authorization ends with phase 04.
+Working edition 0.3 • The current authorization ends with phase 05.
 
-Local status on 2026-12-21 — phases 01 through 04 implemented and checked. See [test evidence](docs/verification.md). Phase 05 and later work remain pending. H1 still requires inventory generation and movements.
+Local status — H1 covers the implemented generator and inventory flow through phase 05. See [test evidence](docs/verification.md). Phase 06 and later work remain pending.
 
 | Phase | Outcome and acceptance |
 | --- | --- |

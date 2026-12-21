@@ -1,8 +1,27 @@
 import { useState, useEffect, useRef } from "react"
 import { createRoot } from "react-dom/client"
-import { ChevronDown, Download, Pencil, SlidersHorizontal, X, AlertCircle } from "lucide-react"
+import {
+  ChevronDown,
+  Download,
+  Pencil,
+  SlidersHorizontal,
+  X,
+  AlertCircle,
+  Boxes,
+  LayoutGrid,
+} from "lucide-react"
 import "@fontsource-variable/inter"
 import "./style.css"
+import "./inventory/style.css"
+import Panel from "./inventory/Panel"
+import {
+  simulate,
+  stockText,
+  type Stock,
+  type Layer,
+  type Scenario,
+  type Command,
+} from "./inventory/model"
 import Settings from "./Settings"
 import Workspace from "./Workspace"
 import {
@@ -28,6 +47,11 @@ function App() {
   const [plan, show] = useState<Plan>()
   const [generation, restart] = useState(0)
   const [level, setLevel] = useState(1)
+  const [stock, setStock] = useState<Stock>()
+  const [inventory, tab] = useState(false)
+  const [layer, setLayer] = useState<Layer>("physical")
+  const [selected, select] = useState("")
+  const [stockError, setError] = useState("")
   const [issue, warn] = useState<Issue>()
   const [busy, wait] = useState(false)
   const [history, record] = useState<Moves[]>([{}])
@@ -37,8 +61,39 @@ function App() {
   const [editing, rename] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const t = strings[language]
+  const s = stockText[language]
   const title = name || t.warehouse + " 01"
   const moves = history[index]
+  function choose(id: string) {
+    select(id)
+    const match = /-L(\d+)-/.exec(id)
+    if (match) setLevel(Number(match[1]))
+  }
+  function chooseLevel(n: number) {
+    setLevel(n)
+    if (selected.startsWith("R"))
+      select(selected.replace(/-L\d+-/, "-L" + String(n).padStart(2, "0") + "-"))
+  }
+  async function run(scenario: Scenario, commands: Command[]) {
+    if (!plan || busy) return false
+    wait(true)
+    warn(undefined)
+    setError("")
+    try {
+      const next = await simulate(plan, moves, scenario, commands)
+      setStock(next)
+      setLayer("physical")
+      const last = commands.at(-1)
+      choose(last ? (last.action === "dispatch" ? last.source : last.destination) : "")
+      open(false)
+      return true
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "offline")
+      return false
+    } finally {
+      wait(false)
+    }
+  }
   useEffect(() => {
     document.documentElement.lang = language
     document.title = "AeroRack · " + t.title
@@ -53,6 +108,10 @@ function App() {
       record(next)
       jump(i)
       if (regenerate) {
+        setStock(undefined)
+        select("")
+        setError("")
+        setLayer("physical")
         update(result.config)
         open(false)
         setLevel(1)
@@ -72,12 +131,12 @@ function App() {
       warn({ code: "invalid" })
       return
     }
-    if (index > 0 && !confirm(t.remove)) return
+    if (stock ? !confirm(s.clearPlan) : index > 0 && !confirm(t.remove)) return
     void request(c, [{}], 0, true)
   }
   function download() {
     if (!plan) return
-    const data = { version: 1, name: title, region, unit, level, moves, ...plan }
+    const data = { version: 1, name: title, region, unit, level, moves, ...plan, inventory: stock }
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
     )
@@ -147,6 +206,35 @@ function App() {
             <Pencil size={14} />
           </button>
         )}
+        <nav className="sectionTabs">
+          <button
+            aria-pressed={!inventory}
+            aria-label={t.plan}
+            disabled={busy}
+            onClick={() => {
+              tab(false)
+              open(false)
+              setError("")
+            }}
+          >
+            <LayoutGrid size={16} />
+            <span>{t.plan}</span>
+          </button>
+          <button
+            aria-pressed={inventory}
+            aria-label={s.inventory}
+            disabled={!plan || busy}
+            onClick={() => {
+              tab(true)
+              open(true)
+              setError("")
+              warn(undefined)
+            }}
+          >
+            <Boxes size={17} />
+            <span>{s.inventory}</span>
+          </button>
+        </nav>
         <div className="actions">
           <label className="lang">
             <span className={"flag " + language} />
@@ -176,37 +264,64 @@ function App() {
       <main className={mobile ? "expanded" : ""}>
         <button className="toggle" onClick={() => open(!mobile)}>
           {mobile ? <X size={17} /> : <SlidersHorizontal size={17} />}
-          {mobile ? t.close : t.config}
+          {mobile ? t.close : inventory ? s.inventory : t.config}
         </button>
-        <Settings
-          config={config}
-          update={(c) => {
-            update(c)
-            warn(undefined)
-          }}
-          region={region}
-          country={country}
-          unit={unit}
-          units={units}
-          t={t}
-          reset={() => {
-            if (confirm(t.resetQuestion)) {
-              units("m")
-              country("CO")
-              void request(initial, [{}], 0, true)
+        {inventory && plan ? (
+          <Panel
+            key={generation}
+            plan={plan}
+            stock={stock}
+            language={language}
+            busy={busy}
+            pending={!!pending}
+            layer={layer}
+            setLayer={setLayer}
+            selection={selected}
+            choose={(id) => {
+              choose(id)
+              open(false)
+            }}
+            run={run}
+            error={
+              stockError ? (stockError in s ? s[stockError as keyof typeof s] : s.parameters) : ""
             }
-          }}
-          apply={() => apply(config)}
-          busy={busy}
-          pending={!!pending}
-        />
+          />
+        ) : (
+          <Settings
+            config={config}
+            update={(c) => {
+              update(c)
+              warn(undefined)
+            }}
+            region={region}
+            country={country}
+            unit={unit}
+            units={units}
+            t={t}
+            reset={() => {
+              if (!busy && confirm(stock ? t.resetQuestion + " " + s.clearPlan : t.resetQuestion)) {
+                units("m")
+                country("CO")
+                void request(initial, [{}], 0, true)
+              }
+            }}
+            apply={() => apply(config)}
+            busy={busy}
+            pending={!!pending}
+          />
+        )}
         <section className="surface">
           {plan ? (
             <Workspace
               key={generation}
               plan={plan}
               level={level}
-              setLevel={setLevel}
+              setLevel={chooseLevel}
+              stock={stock}
+              layer={inventory ? layer : "physical"}
+              language={language}
+              selection={selected}
+              choose={choose}
               t={t}
               unit={unit}
               busy={busy}

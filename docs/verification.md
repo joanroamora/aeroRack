@@ -1,4 +1,16 @@
-# Phase 04 verification
+# Local verification
+
+## Phase 05
+
+The full Windows check passed with 55 Python tests and eight Playwright tests, including the phase 04 suite. Python dependency consistency, Ruff checks and formatting, ESLint, TypeScript and the production Vite build passed. No remote jobs ran.
+
+Inventory coverage includes deterministic generation, increasing discrepancy counts without changing physical stock, empty and full plans, independent record versions, package fit, EAN checksums, gate capacity, atomic rejection, transfer of existing digital errors and conservation through dispatch. Browser tests cover replay, label inspection, WMS approval and conflicts, rack editing, reset confirmation, English controls, export and a narrow Chrome viewport.
+
+The local proxy returned 3,840 physical pallets and 65 differences for a 5,120-position scenario with seed 739 and 75% occupancy. Replaying the [contract example](inventory.md) yielded the expected missing physical pallet at R01-L02-C02 and additional physical pallet at R04-L03-C10.
+
+[Inventory example and label](inventory.png)
+
+## Phase 04
 
 Local Windows checks on 2026-12-21 used Python 3.14.10 in .venv, Node 24.19.0, npm 11.17.0 and Chrome through the local Playwright package.
 

@@ -1,6 +1,6 @@
-# Decision record • phases 01–04
+# Decision record • phases 01–05
 
-The owner approved a configurable generator with automatic and manual adjustment, bilingual UI, simple 16-bit plan and English documentation. Work stops before inventory generation. Architectural changes require review.
+The owner approved a configurable generator with automatic and manual adjustment, bilingual UI, simple 16-bit plan, English documentation and the inventory milestone. Architectural changes require review.
 
 | Decision | Rationale and consequence |
 | --- | --- |
@@ -13,6 +13,8 @@ The owner approved a configurable generator with automatic and manual adjustment
 | 007 • Metric XYZ | Convert units at the client boundary. Region and language are independent. |
 | 008 • Reproducibility | Stable IDs and deterministic generation now. Record seeds, versions and operator events for future randomness. |
 | 009 • Vendor isolation | Reserve a planned drone count only. Require evidence for commercial profiles before implementing flight. |
+| 010 • Inventory replay | Keep the existing stateless API. A seed plus the accepted movement log reconstructs both inventories without storing mutable server sessions. A maximum of 1,000 movements limits replay work. |
+| 011 • Atomic posting | Validate physical capacity and, when approved, the WMS transaction before changing either ledger. Move the existing WMS record as-is to avoid silently repairing induced errors. |
 
 ## Technical assumptions
 

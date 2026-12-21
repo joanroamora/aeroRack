@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { Application, Graphics, Container } from "pixi.js"
 import type { Plan, Rect } from "../model"
+import type { Layer, Stock } from "../inventory/model"
 
 // Draw at logical pixel resolution. The DOM layer supplies text and keyboard targets.
 function tile(parent: Container, r: Rect, w: number, h: number, horizontal = false) {
@@ -75,7 +76,36 @@ function shelf(p: Brush, columns: number, simple: boolean) {
   p(0, 0, 20, 2, ink)
   p(2, 1, 16, 1, "#ffbe59")
 }
-function draw(app: Application, plan: Plan) {
+type Scene = { plan: Plan; level: number; stock?: Stock; layer: Layer }
+function cargo(p: Brush, id: string, stock: Stock, layer: Layer, column: number, simple: boolean) {
+  const item = stock[layer].slots[id]
+  const y = column * 20
+  if (item) {
+    const bin = stock.catalog[item.sku].packaging === "bin"
+    p(2, y + 1, 16, 15, bin ? "#1e696d" : "#8b5026")
+    if (!simple) {
+      p(3, y + 2, 14, 12, bin ? "#59bcae" : "#e8a44c")
+      p(3, y + 2, 14, 2, bin ? "#9ae4ce" : "#ffcd73")
+      if (bin) {
+        p(5, y + 5, 10, 7, "#207c80")
+        p(6, y + 6, 8, 6, "#459f98")
+      } else {
+        p(8, y + 2, 4, 12, "#f6d08a")
+        p(10, y + 2, 1, 12, "#d4934c")
+      }
+      p(11, y + 9, 5, 4, "#fff9e3")
+      p(12, y + 10, 1, 2, ink)
+      p(14, y + 10, 1, 2, ink)
+    }
+  }
+  if (stock.differences[id]) {
+    p(0, y, 9, 9, "#a41b37")
+    p(1, y + 1, 7, 7, "#e7394e")
+    p(4, y + 1, 1, 4, "#ffffff")
+    p(4, y + 6, 1, 1, "#ffffff")
+  }
+}
+function draw(app: Application, { plan, stock, level, layer }: Scene) {
   const c = plan.config,
     h = c.orientation === "horizontal"
   const scale = Math.min(48, 3600 / Math.max(c.width, c.depth))
@@ -141,12 +171,18 @@ function draw(app: Application, plan: Plan) {
   }
   for (const s of plan.stations) charger(tile(root, s.rect, 24, 24))
   for (const r of plan.racks) {
-    shelf(tile(root, r.rect, 20, c.columns * 20, h), c.columns, c.columns * c.racks > 3500)
+    const brush = tile(root, r.rect, 20, c.columns * 20, h)
+    const simple = c.columns * c.racks > 3500
+    shelf(brush, c.columns, simple)
+    if (stock)
+      r.levels[level - 1].locations.forEach((loc, i) =>
+        cargo(brush, loc.id, stock, layer, i, simple),
+      )
   }
   app.render()
 }
 
-export default function PlanArt({ plan }: { plan: Plan }) {
+export default function PlanArt({ plan, stock, level, layer }: Scene) {
   const host = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const app = new Application()
@@ -166,13 +202,13 @@ export default function PlanArt({ plan }: { plan: Plan }) {
           return
         }
         ready = true
-        draw(app, plan)
+        draw(app, { plan, stock, level, layer })
         host.current?.replaceChildren(app.canvas)
       })
     return () => {
       disposed = true
       if (ready) app.destroy(true, true)
     }
-  }, [plan])
+  }, [plan, stock, level, layer])
   return <div ref={host} className="art" aria-hidden />
 }
