@@ -2,6 +2,8 @@
 
 Working edition 0.2 • The current authorization ends with phase 04.
 
+Local status on 2026-12-21 — phases 01 through 04 implemented and checked. See [test evidence](docs/verification.md). Phase 05 and later work remain pending. H1 still requires inventory generation and movements.
+
 | Phase | Outcome and acceptance |
 | --- | --- |
 | 01 | Scope, development constraints and architecture reviewed. |

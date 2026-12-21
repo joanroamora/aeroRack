@@ -1,0 +1,512 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  lazy,
+  Suspense,
+  type CSSProperties,
+  type PointerEvent,
+} from "react"
+import {
+  Box,
+  Hand,
+  Layers3,
+  Maximize,
+  Minus,
+  MousePointer2,
+  Plus,
+  Redo2,
+  Undo2,
+  X,
+  CircleHelp,
+  Scan,
+  Columns3,
+} from "lucide-react"
+import {
+  display,
+  validMove,
+  type Plan,
+  type Point,
+  type Rect,
+  type Copy,
+  type Unit,
+  type Rack,
+} from "./model"
+const PlanArt = lazy(() => import("./rendering/PlanArt"))
+
+type Props = {
+  plan: Plan
+  t: Copy
+  unit: Unit
+  level: number
+  setLevel: (l: number) => void
+  move: (id: string, p: Point) => void
+  undo?: () => void
+  redo?: () => void
+  error: () => void
+  busy: boolean
+}
+type Drag = { id: number; start: Point; origin: Point; rack?: Rack }
+const zero = { x: 0, y: 0 }
+const limit = (z: number) => Math.min(8, Math.max(0.3, z))
+function Inspector({
+  rack,
+  level,
+  slot,
+  t,
+  unit,
+  choose,
+  close,
+}: {
+  rack: Rack
+  level: number
+  slot: number
+  t: Copy
+  unit: Unit
+  choose: (l: number, i: number) => void
+  close: () => void
+}) {
+  const location = rack.levels[level - 1].locations[slot]
+  return (
+    <aside className="inspector floating">
+      <div className="inspectorHead">
+        <b>Rack {rack.id}</b>
+        <button className="icon" aria-label={t.close} onClick={close}>
+          <X />
+        </button>
+      </div>
+      <p>
+        {t.aisle} {rack.aisle} · {rack.levels.length * rack.levels[0].locations.length}{" "}
+        {t.positions.toLowerCase()}
+      </p>
+      <h3>{t.elevation}</h3>
+      <div className="elevation">
+        {rack.levels
+          .slice()
+          .reverse()
+          .map((l) => (
+            <div className={l.number === level ? "current" : ""} key={l.number}>
+              <strong>{l.number}</strong>
+              {l.locations.map((s, i) => (
+                <button
+                  aria-label={s.id}
+                  title={s.id}
+                  key={s.id}
+                  aria-pressed={s.id === location.id}
+                  onClick={() => choose(l.number, i)}
+                />
+              ))}
+            </div>
+          ))}
+      </div>
+      <h3>{t.slot}</h3>
+      <code>{location.id}</code>
+      <div className="coords">
+        {(["x", "y", "z"] as const).map((k) => (
+          <span key={k}>
+            {k.toUpperCase()}
+            <b>
+              {display(location[k], unit)} {unit}
+            </b>
+          </span>
+        ))}
+      </div>
+      <p>{t.drag}</p>
+    </aside>
+  )
+}
+
+export default function Workspace({
+  plan,
+  t,
+  unit,
+  level,
+  setLevel,
+  move,
+  undo,
+  redo,
+  error,
+  busy,
+}: Props) {
+  const view = useRef<HTMLDivElement>(null)
+  const [size, resize] = useState({ w: 0, h: 0 })
+  const [tool, setTool] = useState<"select" | "pan">("select")
+  const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState(zero)
+  const [selected, select] = useState("")
+  const [slot, setSlot] = useState(0)
+  const [help, toggle] = useState(false)
+  const [ghost, preview] = useState<{ r: Rack; p: Point; valid: boolean } | null>(null)
+  const drag = useRef<Drag | null>(null)
+  const c = plan.config,
+    h = c.orientation === "horizontal"
+  const active = plan.racks.find((r) => r.id === selected)
+  const ratio =
+    Math.max(
+      0.01,
+      Math.min((size.w - (size.w < 600 ? 63 : 107)) / c.width, (size.h - 195) / c.depth),
+    ) * zoom
+  const width = c.width * ratio,
+    height = c.depth * ratio
+  function style(r: Rect): CSSProperties {
+    return { left: r.x * ratio, top: r.y * ratio, width: r.w * ratio, height: r.h * ratio }
+  }
+  useEffect(() => {
+    const obs = new ResizeObserver((entries) => {
+      const box = entries[0].contentRect
+      resize({ w: box.width, h: box.height })
+    })
+    const el = view.current!
+    obs.observe(el)
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const rect = el.getBoundingClientRect()
+      const next = limit(zoom * (e.deltaY > 0 ? 1 / 1.15 : 1.15))
+      const x = e.clientX - rect.left - rect.width / 2,
+        y = e.clientY - rect.top - rect.height / 2
+      setPan((p) => ({ x: x - ((x - p.x) * next) / zoom, y: y - ((y - p.y) * next) / zoom }))
+      setZoom(next)
+    }
+    el.addEventListener("wheel", wheel, { passive: false })
+    return () => {
+      obs.disconnect()
+      el.removeEventListener("wheel", wheel)
+    }
+  }, [zoom])
+  function begin(e: PointerEvent<HTMLDivElement>) {
+    if (busy || drag.current || e.button !== 0) return
+    toggle(false)
+    const id = (e.target as HTMLElement).closest<HTMLElement>("[data-rack]")?.dataset.rack
+    const rack = tool === "select" ? plan.racks.find((r) => r.id === id) : undefined
+    if (!rack) select("")
+    drag.current = {
+      id: e.pointerId,
+      start: { x: e.clientX, y: e.clientY },
+      origin: rack ? rack.rect : pan,
+      rack,
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function track(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    if (!d || e.pointerId !== d.id) return
+    const dx = e.clientX - d.start.x,
+      dy = e.clientY - d.start.y
+    if (!d.rack) {
+      setPan({ x: d.origin.x + dx, y: d.origin.y + dy })
+      return
+    }
+    if (Math.hypot(dx, dy) < 3) {
+      preview(null)
+      return
+    }
+    const snap = (n: number) => Math.round(n * 10) / 10
+    const p = {
+      x: d.origin.x + (h || Math.abs(dx) > Math.min(12, ratio * 0.45) ? snap(dx / ratio) : 0),
+      y: d.origin.y + (!h || Math.abs(dy) > Math.min(12, ratio * 0.45) ? snap(dy / ratio) : 0),
+    }
+    preview({ r: d.rack, p, valid: validMove(plan, d.rack, p) })
+  }
+  function finish(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    drag.current = null
+    if (d.rack) {
+      if (ghost) {
+        if (ghost.valid) move(d.rack.id, ghost.p)
+        else error()
+      } else {
+        select(d.rack.id)
+        const rect = view
+          .current!.querySelector('[data-rack="' + d.rack.id + '"]')!
+          .getBoundingClientRect()
+        const offset = h
+          ? (e.clientX - rect.left) / rect.width
+          : (e.clientY - rect.top) / rect.height
+        setSlot(Math.min(c.columns - 1, Math.max(0, Math.floor(offset * c.columns))))
+      }
+    }
+    preview(null)
+  }
+  function changeZoom(factor: number) {
+    const next = limit(zoom * factor)
+    setPan({ x: (pan.x * next) / zoom, y: (pan.y * next) / zoom })
+    setZoom(next)
+  }
+  const tools = [
+    { id: "select", icon: MousePointer2 },
+    { id: "pan", icon: Hand },
+  ] as const
+  return (
+    <>
+      <div
+        className="workspace"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            select("")
+            toggle(false)
+            drag.current = null
+            preview(null)
+          }
+        }}
+      >
+        <div
+          className={"view " + tool}
+          ref={view}
+          onPointerDown={begin}
+          onPointerMove={track}
+          onPointerUp={finish}
+          onPointerCancel={() => {
+            drag.current = null
+            preview(null)
+          }}
+          aria-label={t.floor}
+        >
+          <div
+            className="board"
+            style={{
+              width,
+              height,
+              left: (size.w - width) / 2 + pan.x + 9,
+              top: (size.h - height) / 2 + pan.y + 11,
+            }}
+          >
+            <Suspense fallback={null}>
+              <PlanArt plan={plan} />
+            </Suspense>
+            <div className="measure horizontal">
+              <span>
+                {display(c.width, unit)} {unit}
+              </span>
+            </div>
+            <div className="measure vertical" style={{ width: height }}>
+              <span>
+                {display(c.depth, unit)} {unit}
+              </span>
+            </div>
+            {plan.aisles.map((a, i) => (
+              <div key={i} className="aisle" style={style(a)}>
+                {Math.min(a.w, a.h) * ratio > 33 && (
+                  <span>
+                    {t.aisle.slice(0, 1)}
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                )}
+              </div>
+            ))}
+            {plan.racks.map((r) => (
+              <button
+                type="button"
+                data-rack={r.id}
+                className={"rack " + (h ? "horiz " : "") + (selected === r.id ? "chosen" : "")}
+                key={r.id}
+                style={style(r.rect)}
+                aria-label={"Rack " + r.id}
+                title={"Rack " + r.id + " · " + t.level + " " + level}
+                onClick={(e) => {
+                  if (e.detail === 0) {
+                    select(r.id)
+                    setSlot(0)
+                  }
+                }}
+                onKeyDown={(e) => {
+                  const delta = (
+                    {
+                      ArrowUp: [0, -1],
+                      ArrowDown: [0, 1],
+                      ArrowLeft: [-1, 0],
+                      ArrowRight: [1, 0],
+                    } as Record<string, number[]>
+                  )[e.key]
+                  if (!delta || busy) return
+                  e.preventDefault()
+                  const p = { x: r.rect.x + delta[0] * 0.1, y: r.rect.y + delta[1] * 0.1 }
+                  if (validMove(plan, r, p)) move(r.id, p)
+                  else error()
+                }}
+              >
+                {ratio * c.pallet_depth > 12 &&
+                  ratio * (c.pallet_width + c.slot_gap) * c.columns > 30 && <span>{r.id}</span>}
+                {selected === r.id && (
+                  <i
+                    className="slotCursor"
+                    style={
+                      h
+                        ? { left: (slot * 100) / c.columns + "%", width: 100 / c.columns + "%" }
+                        : { top: (slot * 100) / c.columns + "%", height: 100 / c.columns + "%" }
+                    }
+                  />
+                )}
+              </button>
+            ))}
+            {ghost && (
+              <div
+                className={"ghost " + (ghost.valid ? "valid" : "invalid")}
+                style={style({ ...ghost.r.rect, ...ghost.p })}
+              />
+            )}
+            {plan.gates.map((g) => (
+              <div
+                className="gate"
+                key={g.id}
+                title={t[g.role] + " " + g.id}
+                style={style(g.rect)}
+              />
+            ))}
+            {plan.stations.map((s) => (
+              <div
+                className="gate"
+                key={s.id}
+                title={t.chargers + " · " + t.capacity + " " + s.capacity}
+                style={style(s.rect)}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="tools floating">
+          {tools.map(({ id, icon: Icon }) => (
+            <button
+              key={id}
+              className="icon"
+              title={t[id]}
+              aria-label={t[id]}
+              aria-pressed={tool === id}
+              onClick={() => {
+                setTool(id)
+                select("")
+              }}
+            >
+              <Icon />
+            </button>
+          ))}
+          <i />
+          <button
+            className="icon"
+            title={t.undo}
+            aria-label={t.undo}
+            disabled={!undo || busy}
+            onClick={undo}
+          >
+            <Undo2 />
+          </button>
+          <button
+            className="icon"
+            title={t.redo}
+            aria-label={t.redo}
+            disabled={!redo || busy}
+            onClick={redo}
+          >
+            <Redo2 />
+          </button>
+        </div>
+        <div className="levels floating">
+          <Layers3 />
+          <b>{t.level}</b>
+          {c.levels <= 6 ? (
+            Array.from({ length: c.levels }, (_, i) => (
+              <button
+                aria-pressed={level === i + 1}
+                aria-label={t.level + " " + (i + 1)}
+                key={i}
+                onClick={() => setLevel(i + 1)}
+              >
+                {i + 1}
+              </button>
+            ))
+          ) : (
+            <select
+              aria-label={t.level}
+              value={level}
+              onChange={(e) => setLevel(Number(e.target.value))}
+            >
+              {plan.racks[0].levels.map((l) => (
+                <option key={l.number}>{l.number}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="legend floating">
+          {(["racks", "receiving", "dispatch", "chargers"] as const).map((k) => (
+            <span key={k}>
+              <i className={k} />
+              {t[k]}
+            </span>
+          ))}
+        </div>
+        <div className="zoom floating">
+          <button
+            className="icon"
+            title={t.zoomOut}
+            aria-label={t.zoomOut}
+            onClick={() => changeZoom(1 / 1.2)}
+          >
+            <Minus />
+          </button>
+          <b>{Math.round(zoom * 100)}%</b>
+          <button
+            className="icon"
+            title={t.zoomIn}
+            aria-label={t.zoomIn}
+            onClick={() => changeZoom(1.2)}
+          >
+            <Plus />
+          </button>
+          <i />
+          <button
+            className="icon"
+            title={t.fit}
+            aria-label={t.fit}
+            onClick={() => {
+              setZoom(1)
+              setPan(zero)
+            }}
+          >
+            <Maximize />
+          </button>
+          <button className="icon" title={t.help} aria-label={t.help} onClick={() => toggle(!help)}>
+            <CircleHelp />
+          </button>
+        </div>
+        {help && <p className="help floating">{t.helpText}</p>}
+        {active && (
+          <Inspector
+            rack={active}
+            t={t}
+            slot={slot}
+            unit={unit}
+            level={level}
+            choose={(l, i) => {
+              setSlot(i)
+              setLevel(l)
+            }}
+            close={() => select("")}
+          />
+        )}
+      </div>
+      <footer>
+        <span>
+          <Scan />
+          {t.area}
+          <b>
+            {Number(((c.width * c.depth) / (unit === "ft" ? 0.3048 ** 2 : 1)).toFixed(1))} {unit}²
+          </b>
+        </span>
+        <span>
+          <Columns3 />
+          {t.racks}
+          <b>{c.racks}</b>
+        </span>
+        <span>
+          <Layers3 />
+          {t.levels}
+          <b>{c.levels}</b>
+        </span>
+        <span>
+          <Box />
+          {t.positions}
+          <b>{plan.positions}</b>
+        </span>
+      </footer>
+    </>
+  )
+}

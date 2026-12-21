@@ -1,0 +1,115 @@
+import { test, expect } from "@playwright/test"
+import { readFile } from "node:fs/promises"
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (e) => {
+    throw e
+  })
+  await page.goto("/")
+  await expect(page.locator("canvas")).toBeVisible({ timeout: 15000 })
+  await expect(page.locator("footer")).toContainText("240")
+})
+
+test("inspect and regenerate with four levels", async ({ page }) => {
+  await page.screenshot({ path: "../.tmp/example.png" })
+  await page.locator("#levels").fill("4")
+  await page.getByText("Generar bodega").click()
+  await expect(page.locator("footer")).toContainText("320")
+  await page.getByRole("button", { name: "Nivel 4" }).click()
+  await page.getByRole("button", { name: "Rack R01" }).click()
+  await expect(page.locator(".inspector")).toContainText("5.4 m")
+  await page.getByRole("button", { name: "R01-L03-C07" }).click()
+  await expect(page.locator("code")).toHaveText("R01-L03-C07")
+  await expect(page.getByRole("button", { name: "Nivel 3" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await page.screenshot({ path: "../.tmp/elevation.png", animations: "disabled" })
+  await page.getByLabel("Idioma").selectOption("en")
+  await expect(page.getByText("Generate warehouse")).toBeVisible()
+  await expect(page.locator("code")).toHaveText("R01-L03-C07")
+  await page.getByText("Country / Units").click()
+  await page.getByLabel("Country", { exact: true }).selectOption("US")
+  await expect(page.locator("#width")).toHaveValue("98.425")
+  await page.getByText("Horizontal", { exact: true }).click()
+  await page.getByText("Generate warehouse").click()
+  await expect(page.getByRole("alert")).toContainText("Insufficient space")
+  await page.getByText("Fit dimensions").click()
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  await expect(page.locator("canvas")).toBeVisible()
+  await page.screenshot({ path: "../.tmp/english.png" })
+  const down = page.waitForEvent("download")
+  await page.getByRole("button", { name: "Export", exact: true }).click()
+  const json = JSON.parse(await readFile(await (await down).path(), "utf8"))
+  expect(json.config.orientation).toBe("horizontal")
+  expect(json.config.depth).toBe(24)
+  expect(json.positions).toBe(320)
+  expect(json.config.width).toBe(30)
+})
+
+test("drag, undo, redo and reject an invalid move", async ({ page }) => {
+  const rack = page.getByRole("button", { name: "Rack R01" })
+  const b = (await rack.boundingBox())!
+  const move = async (dx: number, dy: number) => {
+    const pos = (await rack.boundingBox())!
+    const x = pos.x + pos.width / 2,
+      y = pos.y + pos.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y + dy, { steps: 6 })
+    await page.mouse.up()
+  }
+  await move(0, 18)
+  await expect.poll(async () => (await rack.boundingBox())!.y).toBeGreaterThan(b.y + 12)
+  await page.getByLabel("Deshacer").click()
+  await expect.poll(async () => (await rack.boundingBox())!.y).toBeCloseTo(b.y, 1)
+  await page.getByLabel("Rehacer").click()
+  await expect.poll(async () => (await rack.boundingBox())!.y).toBeGreaterThan(b.y + 12)
+  await move(65, 0)
+  await expect(page.getByRole("alert")).toContainText("Movimiento rechazado")
+  expect((await rack.boundingBox())!.x).toBeCloseTo(b.x, 1)
+  await page.getByLabel("Acercar").click()
+  await expect(page.locator(".zoom")).toContainText("120%")
+  await page.getByLabel("Ajustar al plano").click()
+  await expect(page.locator(".zoom")).toContainText("100%")
+})
+test("mobile controls keep the current plan when input is invalid", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: "../.tmp/mobile.png" })
+  await page.locator(".toggle").click()
+  await page.locator("#width").fill("3")
+  await page.getByText("Generar bodega").click()
+  await expect(page.getByRole("alert")).toContainText("Espacio insuficiente")
+  await page.getByText("Ajustar dimensiones").click()
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  await expect(page.locator("footer")).toContainText("240")
+  await expect(page.locator(".measure.horizontal")).toHaveText("24 m")
+})
+
+test("customize rack count, pallet pitch and service areas, then reset", async ({ page }) => {
+  await page.locator("#racks").fill("6")
+  await page.locator("#aisles").fill("3")
+  await page.locator("#columns").fill("8")
+  await page.getByText("Estibas y alturas").click()
+  await page.locator("#pallet_width").fill("1.1")
+  await page.locator("#level_pitch").fill("2")
+  await page.getByText("Puertas y equipos").click()
+  await page.locator("#receiving").fill("1")
+  await page.locator("#dispatch").fill("3")
+  await page.locator("#chargers").fill("2")
+  await page.locator("#capacity").fill("4")
+  await page.getByText("Generar bodega").click()
+  await expect(page.locator(".rack")).toHaveCount(6)
+  await expect(page.locator("footer")).toContainText("144")
+  await expect(page.locator(".gate")).toHaveCount(6)
+  await page.getByRole("button", { name: "Nivel 3" }).click()
+  await page.getByRole("button", { name: "Rack R02" }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.locator(".inspector")).toContainText("4 m")
+  await page.keyboard.press("ArrowUp")
+  await expect(page.getByLabel("Deshacer")).toBeEnabled()
+  page.once("dialog", (dialog) => dialog.accept())
+  await page.getByLabel("Restablecer valores").click()
+  await expect(page.locator("footer")).toContainText("240")
+  await expect(page.getByLabel("Deshacer")).toBeDisabled()
+})
