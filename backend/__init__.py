@@ -1,0 +1,1 @@
+"""Local warehouse planning service."""
