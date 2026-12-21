@@ -10,6 +10,50 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("footer")).toContainText("240")
 })
 
+test("each level has a matching rack palette, picker and elevation", async ({ page }) => {
+  await page.getByRole("button", { name: "Rack R01" }).click()
+  const racks = new Set<string>()
+  const accents = new Set<string>()
+  for (const level of [1, 2, 3]) {
+    const picker = page.getByRole("button", { name: "Nivel " + level })
+    await picker.click()
+    await expect(picker).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator(".elevation .current strong")).toHaveText(String(level))
+    const accent = await page
+      .locator(".elevation .current strong")
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+    await expect(picker).toHaveCSS("background-color", accent)
+    accents.add(accent)
+    const legend = await page
+      .locator(".legend .racks")
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+    // Empty floors share the same geometry. Only the rack paint should change.
+    await expect
+      .poll(async () =>
+        page.locator(".art canvas").evaluate((el, color) => {
+          const canvas = el as HTMLCanvasElement
+          const ctx = canvas.getContext("2d")!
+          const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+          const [r, g, b] = color.match(/\d+/g)!.map(Number)
+          for (let i = 0; i < data.length; i += 4) {
+            if (
+              Math.abs(data[i] - r) <= 1 &&
+              Math.abs(data[i + 1] - g) <= 1 &&
+              Math.abs(data[i + 2] - b) <= 1
+            )
+              return true
+          }
+          return false
+        }, legend),
+      )
+      .toBe(true)
+    racks.add(legend)
+    await page.screenshot({ path: "../.tmp/level-" + level + ".png", animations: "disabled" })
+  }
+  expect(accents.size).toBe(3)
+  expect(racks.size).toBe(3)
+})
+
 test("inspect and regenerate with four levels", async ({ page }) => {
   await page.screenshot({ path: "../.tmp/example.png" })
   await page.locator("#levels").fill("4")

@@ -37,6 +37,7 @@ import {
 import { Details } from "./inventory/Details"
 import { Markers, Playback } from "./fleet/Playback"
 import type { Fleet } from "./fleet/model"
+import { levelPalette } from "./rendering/levels"
 import { stockText, type Layer, type Stock } from "./inventory/model"
 const PlanArt = lazy(() => import("./rendering/PlanArt"))
 
@@ -60,6 +61,10 @@ type Props = {
 }
 type Drag = { id: number; start: Point; origin: Point; rack?: Rack }
 const zero = { x: 0, y: 0 }
+function levelStyle(level: number): CSSProperties {
+  const { accent, face } = levelPalette(level)
+  return { "--level-accent": accent, "--level-face": face } as CSSProperties
+}
 const limit = (z: number) => Math.min(8, Math.max(0.3, z))
 function Inspector({
   rack,
@@ -105,7 +110,11 @@ function Inspector({
           .slice()
           .reverse()
           .map((l) => (
-            <div className={l.number === level ? "current" : ""} key={l.number}>
+            <div
+              className={l.number === level ? "current" : ""}
+              key={l.number}
+              style={levelStyle(l.number)}
+            >
               <strong>{l.number}</strong>
               {l.locations.map((s, i) => (
                 <button
@@ -280,6 +289,7 @@ export default function Workspace({
     <>
       <div
         className="workspace"
+        style={levelStyle(level)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             choose("")
@@ -458,6 +468,7 @@ export default function Workspace({
             Array.from({ length: c.levels }, (_, i) => (
               <button
                 aria-pressed={level === i + 1}
+                style={levelStyle(i + 1)}
                 aria-label={t.level + " " + (i + 1)}
                 key={i}
                 onClick={() => setLevel(i + 1)}
@@ -472,7 +483,9 @@ export default function Workspace({
               onChange={(e) => setLevel(Number(e.target.value))}
             >
               {plan.racks[0].levels.map((l) => (
-                <option key={l.number}>{l.number}</option>
+                <option key={l.number} style={levelStyle(l.number)}>
+                  {l.number}
+                </option>
               ))}
             </select>
           )}

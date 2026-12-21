@@ -454,9 +454,9 @@ main {
 }
 .rack:hover,
 .rack.chosen {
-  outline: 2px solid #2466f1;
+  outline: 2px solid var(--level-accent);
   outline-offset: 2px;
-  background: #6698e635;
+  background: color-mix(in srgb, var(--level-face) 12%, transparent);
   z-index: 1;
 }
 .rack span {
@@ -466,7 +466,7 @@ main {
   transform: translateX(-50%);
   font-weight: 700;
   letter-spacing: 0.2px;
-  color: #253c59;
+  color: color-mix(in srgb, var(--level-accent) 75%, #132136);
   font-size: 11px;
   pointer-events: none;
 }
@@ -574,8 +574,7 @@ main {
   width: 17px;
   height: 17px;
 }
-.icon:hover:enabled,
-.levels button:hover {
+.icon:hover:enabled {
   background: #f0f4fa;
 }
 .icon[aria-pressed="true"] {
@@ -596,9 +595,19 @@ main {
 }
 .levels button {
   font-size: 13px;
+  font-weight: 700;
 }
+.levels button,
+.levels option {
+  color: var(--level-accent);
+  background: color-mix(in srgb, var(--level-face) 12%, white);
+}
+.levels button:hover {
+  background: color-mix(in srgb, var(--level-face) 22%, white);
+}
+.levels select,
 .levels button[aria-pressed="true"] {
-  background: var(--blue);
+  background: var(--level-accent);
   color: white;
 }
 .zoom {
@@ -633,7 +642,7 @@ main {
   box-shadow: inset 0 0 0 1px #0001;
 }
 .racks {
-  background: #4078bf;
+  background: var(--level-face);
 }
 .receiving {
   background: #09a58c;
@@ -723,24 +732,30 @@ footer b {
 .elevation strong {
   width: 18px;
   flex-shrink: 0;
-  color: var(--muted);
+  color: var(--level-accent);
+  line-height: 18px;
+  border-radius: 3px;
   font-size: 12px;
   text-align: center;
+}
+.elevation .current strong {
+  color: white;
+  background: var(--level-accent);
 }
 .elevation button {
   min-width: 17px;
   flex: 1;
   height: 18px;
-  background: #bfd2ec;
-  border: 1px solid #98aecb;
-  border-bottom: 3px solid #f59941;
+  background: color-mix(in srgb, var(--level-face) 34%, white);
+  border: 1px solid color-mix(in srgb, var(--level-face) 64%, white);
+  border-bottom: 3px solid var(--level-accent);
 }
 .elevation .current button {
-  background: #76a5eb;
+  background: color-mix(in srgb, var(--level-face) 70%, white);
 }
-.elevation button:hover,
-.elevation button[aria-pressed="true"] {
-  background: #2051c4;
+.elevation button:hover:not(.filled),
+.elevation button[aria-pressed="true"]:not(.filled) {
+  background: var(--level-accent);
 }
 .coords {
   display: flex;

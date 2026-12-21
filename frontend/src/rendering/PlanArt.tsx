@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { Application, Graphics, Container } from "pixi.js"
 import type { Plan, Rect } from "../model"
 import type { Layer, Stock } from "../inventory/model"
+import { levelPalette } from "./levels"
 
 // Draw at logical pixel resolution. The DOM layer supplies text and keyboard targets.
 function tile(parent: Container, r: Rect, w: number, h: number, horizontal = false) {
@@ -50,23 +51,23 @@ function charger(p: Brush) {
   }
   p(7, 11, 11, 2, "#fff")
 }
-function shelf(p: Brush, columns: number, simple: boolean) {
+function shelf(p: Brush, columns: number, simple: boolean, paint: ReturnType<typeof levelPalette>) {
   const h = columns * 20
   p(1, 1, 20, h, "#314358", 0.25)
   p(0, 0, 20, h, ink)
-  p(1, 1, 18, h - 2, "#38609c")
+  p(1, 1, 18, h - 2, simple ? paint.face : paint.rail)
   if (simple) return
   for (let i = 0; i < columns; i++) {
     const y = 20 * i
-    p(2, y + 1, 16, 18, "#1e4377")
-    p(3, y + 2, 14, 15, "#6c9ddd")
-    p(4, y + 3, 12, 13, "#517fbe")
+    p(2, y + 1, 16, 18, paint.shadow)
+    p(3, y + 2, 14, 15, paint.edge)
+    p(4, y + 3, 12, 13, paint.face)
     for (const x of [5, 10, 14]) {
-      p(x, y + 3, 1, 13, "#325e9b")
-      p(x + 1, y + 3, 1, 13, "#8eb9ed")
+      p(x, y + 3, 1, 13, paint.rail)
+      p(x + 1, y + 3, 1, 13, paint.light)
     }
-    p(1, y + 2, 2, 15, "#93b9e2")
-    p(17, y + 2, 2, 15, "#355f9f")
+    p(1, y + 2, 2, 15, paint.light)
+    p(17, y + 2, 2, 15, paint.rail)
     p(0, y + 16, 20, 4, ink)
     p(2, y + 16, 16, 3, "#da7029")
     p(2, y + 16, 16, 1, "#ffd181")
@@ -170,10 +171,11 @@ function draw(app: Application, { plan, stock, level, layer }: Scene) {
     )
   }
   for (const s of plan.stations) charger(tile(root, s.rect, 24, 24))
+  const paint = levelPalette(level)
   for (const r of plan.racks) {
     const brush = tile(root, r.rect, 20, c.columns * 20, h)
     const simple = c.columns * c.racks > 3500
-    shelf(brush, c.columns, simple)
+    shelf(brush, c.columns, simple, paint)
     if (stock)
       r.levels[level - 1].locations.forEach((loc, i) =>
         cargo(brush, loc.id, stock, layer, i, simple),
