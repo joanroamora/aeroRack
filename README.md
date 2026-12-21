@@ -30,7 +30,7 @@ The install command reads requirements.lock and frontend/package-lock.json. Use 
 
 ## Working with the plan
 
-1. Rename the plan with the pencil. The flag changes interface language. In the settings, country sets a preferred unit, which you can independently override. Stored coordinates are always metres.
+1. Rename the plan with the pencil. The language flag selects English with US units (ft, ft², ft³) or Spanish with Colombian units (m, m², m³). Country and units can still be overridden in settings. Switching languages changes presentation without regenerating the plan or inventory. Exported coordinates use metres regardless of the display unit.
 2. Set the envelope, rack runs, aisles, columns per rack level and level count. Further sections control pallets, gate counts, charging and the planned drone count. Generate to apply. If the envelope is too small, inspect the proposed minimum and optionally enlarge only the insufficient dimensions.
 3. Select a level and click a rack cell. Use the front view to select another location and read its ID and XYZ centre at the storage surface. Empty levels have the same plan footprint.
 4. Drag a rack along its assigned aisle or focus the rack and press the arrow keys for 0.1 m steps. The preview marks invalid destinations. The server accepts the complete arrangement atomically. Undo and redo apply to placement. Regeneration resets manual changes after confirmation.

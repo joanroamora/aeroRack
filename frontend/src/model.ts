@@ -1,6 +1,18 @@
 export type Language = "es" | "en"
 export type Unit = "m" | "ft"
 export type Profile = "CO" | "US"
+export const locales = {
+  es: { region: "CO", tag: "es-CO" },
+  en: { region: "US", tag: "en-US" },
+} as const
+export const preferredUnits: Record<Profile, Unit> = { CO: "m", US: "ft" }
+const metresPerUnit = { m: 1, ft: 0.3048 }
+export function fromMetric(value: number, unit: Unit, power: 1 | 2 | 3 = 1) {
+  return value / metresPerUnit[unit] ** power
+}
+export function toMetric(value: number, unit: Unit) {
+  return value * metresPerUnit[unit]
+}
 export type Config = {
   width: number
   depth: number
@@ -83,7 +95,7 @@ export const lengths: Numeric[] = [
   "slot_gap",
 ]
 export function display(m: number, unit: Unit) {
-  return Number((unit === "ft" ? m / 0.3048 : m).toFixed(3))
+  return Number(fromMetric(m, unit).toFixed(3))
 }
 export async function generate(config: Config, moves: Moves): Promise<Plan> {
   const res = await fetch("/api/warehouses", {

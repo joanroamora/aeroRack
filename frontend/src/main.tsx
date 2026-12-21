@@ -29,6 +29,8 @@ import {
   generate,
   initial,
   lengths,
+  locales,
+  preferredUnits,
   strings,
   type Issue,
   type Config,
@@ -41,8 +43,14 @@ import {
 
 function App() {
   const [language, languageChange] = useState<Language>("es")
-  const [unit, units] = useState<Unit>("m")
-  const [region, country] = useState<Profile>("CO")
+  const [unit, units] = useState<Unit>(preferredUnits[locales.es.region])
+  const [region, country] = useState<Profile>(locales.es.region)
+  function changeLanguage(next: Language) {
+    const profile = locales[next].region
+    languageChange(next)
+    country(profile)
+    units(preferredUnits[profile])
+  }
   const [config, update] = useState(initial)
   const [plan, show] = useState<Plan>()
   const [generation, restart] = useState(0)
@@ -95,7 +103,7 @@ function App() {
     }
   }
   useEffect(() => {
-    document.documentElement.lang = language
+    document.documentElement.lang = locales[language].tag
     document.title = "AeroRack · " + t.title
   }, [language, t])
   async function request(c: Config, next: Moves[], i: number, regenerate = false) {
@@ -136,7 +144,18 @@ function App() {
   }
   function download() {
     if (!plan) return
-    const data = { version: 1, name: title, region, unit, level, moves, ...plan, inventory: stock }
+    const data = {
+      version: 1,
+      name: title,
+      language,
+      region,
+      unit,
+      geometryUnit: "m",
+      level,
+      moves,
+      ...plan,
+      inventory: stock,
+    }
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
     )
@@ -243,7 +262,7 @@ function App() {
             <select
               aria-label={t.language}
               value={language}
-              onChange={(e) => languageChange(e.target.value as Language)}
+              onChange={(e) => changeLanguage(e.target.value as Language)}
             >
               <option value="es">Español (CO)</option>
               <option value="en">English (US)</option>
@@ -300,8 +319,7 @@ function App() {
             t={t}
             reset={() => {
               if (!busy && confirm(stock ? t.resetQuestion + " " + s.clearPlan : t.resetQuestion)) {
-                units("m")
-                country("CO")
+                changeLanguage(language)
                 void request(initial, [{}], 0, true)
               }
             }}

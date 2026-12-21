@@ -10,7 +10,7 @@ The owner approved a configurable generator with automatic and manual adjustment
 | 004 • Discrete time, proposed for simulation | SimPy will own the clock. A render frame never advances a mission. |
 | 005 • Inventory boundaries | Observation and WMS reconciliation stay separate from ground truth. Readings cannot write stock. |
 | 006 • Stateless generation | Rebuild from configuration and moves. Export JSON locally. SQLite remains a candidate for later saved simulations. |
-| 007 • Metric XYZ | Convert units at the client boundary. Region and language are independent. |
+| 007 • Metric XYZ | Language selects a regional default (en-US → ft, es-CO → m). Manual country and unit overrides remain available until the next language change or reset. Geometry and stock always use metres internally. |
 | 008 • Reproducibility | Stable IDs and deterministic generation now. Record seeds, versions and operator events for future randomness. |
 | 009 • Vendor isolation | Reserve a planned drone count only. Require evidence for commercial profiles before implementing flight. |
 | 010 • Inventory replay | Keep the existing stateless API. A seed plus the accepted movement log reconstructs both inventories without storing mutable server sessions. A maximum of 1,000 movements limits replay work. |

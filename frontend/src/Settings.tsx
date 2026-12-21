@@ -17,6 +17,8 @@ import {
 import {
   display,
   lengths,
+  preferredUnits,
+  toMetric,
   type Config,
   type Numeric,
   type Copy,
@@ -96,7 +98,7 @@ function Value({
       onChange={(e) => {
         edit(e.target.value)
         const n = e.target.valueAsNumber
-        onChange(unit === "ft" ? Number((n * 0.3048).toFixed(3)) : n)
+        onChange(unit === "ft" ? Number(toMetric(n, unit).toFixed(3)) : n)
       }}
       onBlur={() => edit(null)}
     />
@@ -237,7 +239,7 @@ export default function Settings({
                 onChange={(e) => {
                   const r = e.target.value as Profile
                   country(r)
-                  units(r === "CO" ? "m" : "ft")
+                  units(preferredUnits[r])
                 }}
               >
                 <option value="CO">{t.country}</option>

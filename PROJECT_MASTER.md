@@ -8,7 +8,7 @@ Evaluate a commercial inventory verification service built on purchased drones a
 
 ## Current delivery
 
-Build a reconfigurable, object-oriented warehouse generator at http://localhost:3030. Allow automatic layout and manual drag adjustments. Make levels readable in a top-down 16-bit pixel style with a rack elevation view. Switch English and Spanish independently of regional units. Keep code and technical documentation in English. Make all dimensions editable. The example in ROADMAP is a test fixture, not a Colombian construction standard.
+Build a reconfigurable, object-oriented warehouse generator at http://localhost:3030. Allow automatic layout and manual drag adjustments. Make levels readable in a top-down 16-bit pixel style with a rack elevation view. Selecting English applies the US profile and feet. Selecting Spanish applies Colombia and metres. Keep code and technical documentation in English. Make all dimensions editable. The example in ROADMAP is a test fixture, not a Colombian construction standard.
 
 Phase 05 adds a seeded inventory scenario with a synthetic catalog, labeled pallets, packaged goods, controlled differences and complete pallet movements. Operators can compare physical and WMS layers, inspect a location and choose whether to post each operation to the WMS. These comparisons are scenario diagnostics. They do not measure drone detection accuracy.
 

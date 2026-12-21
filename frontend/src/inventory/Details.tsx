@@ -1,5 +1,5 @@
 import type { Unit, Language } from "../model"
-import { display } from "../model"
+import { display, fromMetric } from "../model"
 import { stockText, type Layer, type Stock } from "./model"
 import { Package, TriangleAlert, Check } from "lucide-react"
 
@@ -80,8 +80,7 @@ export function Details({
     item = stock[layer].slots[id],
     sku = item && stock.catalog[item.sku]
   const diff = stock.differences[id]
-  const volume =
-    sku && (sku.width * sku.depth * sku.height * item.packs) / (unit === "ft" ? 0.3048 ** 3 : 1)
+  const volume = sku && fromMetric(sku.width * sku.depth * sku.height * item.packs, unit, 3)
   return (
     <div className="stockDetails">
       <div className={"diffBadge " + (diff ? "warn" : "")}>

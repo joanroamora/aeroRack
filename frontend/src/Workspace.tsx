@@ -24,6 +24,7 @@ import {
 } from "lucide-react"
 import {
   display,
+  fromMetric,
   validMove,
   type Plan,
   type Point,
@@ -569,7 +570,7 @@ export default function Workspace({
           <Scan />
           {t.area}
           <b>
-            {Number(((c.width * c.depth) / (unit === "ft" ? 0.3048 ** 2 : 1)).toFixed(1))} {unit}²
+            {Number(fromMetric(c.width * c.depth, unit, 2).toFixed(1))} {unit}²
           </b>
         </span>
         <span>
