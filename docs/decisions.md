@@ -1,0 +1,19 @@
+# Decision record • phases 01–04
+
+The owner approved a configurable generator with automatic and manual adjustment, bilingual UI, simple 16-bit plan and English documentation. Work stops before inventory generation. Architectural changes require review.
+
+| Decision | Rationale and consequence |
+| --- | --- |
+| 001 • Modular monolith | One local API and one web client. Keep Python domain objects independent of HTTP and graphics. No external service dependency. |
+| 002 • Local dependencies | Use .venv, frontend/node_modules and project caches. Invoke executables directly without machine policy changes. |
+| 003 • Separate rendering | Pass geometry to the client. Preserve all levels for future 3D. Pixel styling applies to the plan. Labels use readable type. |
+| 004 • Discrete time, proposed for simulation | SimPy will own the clock. A render frame never advances a mission. |
+| 005 • Inventory boundaries | Observation and WMS reconciliation stay separate from ground truth. Readings cannot write stock. |
+| 006 • Stateless generation | Rebuild from configuration and moves. Export JSON locally. SQLite remains a candidate for later saved simulations. |
+| 007 • Metric XYZ | Convert units at the client boundary. Region and language are independent. |
+| 008 • Reproducibility | Stable IDs and deterministic generation now. Record seeds, versions and operator events for future randomness. |
+| 009 • Vendor isolation | Reserve a planned drone count only. Require evidence for commercial profiles before implementing flight. |
+
+## Technical assumptions
+
+The initial layout uses parallel selective racks with clear service lanes, a configurable pitch, two possible rack faces per aisle and optional longitudinal segments. User inputs and explicit moves determine the result. The geometric envelope only models this arrangement. It cannot certify structural capacity, clearance for real equipment or code compliance.
