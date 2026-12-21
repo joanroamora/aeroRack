@@ -1,0 +1,321 @@
+.sectionTabs {
+  margin-left: clamp(0px, calc(32vw - 331px), 240px);
+}
+.fleetPane {
+  font-variant-numeric: tabular-nums;
+}
+.fleetBody,
+.fleetEditor {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.fleetBody {
+  padding: 16px var(--p) 24px;
+}
+.fleetPane p,
+.published {
+  font-size: 12px;
+  line-height: 1.52;
+  color: var(--muted);
+}
+.fleetPane fieldset {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  margin: 0;
+}
+.fleetPane h3 {
+  font-size: 13px;
+  letter-spacing: -0.15px;
+  margin-bottom: 5px;
+}
+.fleetPane .flightWarning {
+  background: #fff4d8;
+  color: #805007;
+  border-radius: 7px;
+  padding: 9px 11px;
+}
+.flightWarning button {
+  color: var(--blue);
+}
+.droneList {
+  display: grid;
+  gap: 7px;
+  overflow-y: auto;
+  max-height: 197px;
+  scrollbar-width: thin;
+}
+.droneList button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  text-align: left;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  width: 100%;
+  font-size: 12px;
+  background: white;
+}
+.droneList button:focus-visible {
+  outline-offset: -3px;
+}
+.droneList button:hover {
+  background: #f6f9ff;
+}
+.droneList button[aria-pressed="true"] {
+  border-color: #6591ff;
+  background: #edf4ff;
+}
+.droneList b {
+  font-size: 11px;
+  color: #485b79;
+  background: #edf1f7;
+  padding: 7px 5px;
+  border-radius: 5px;
+}
+.droneList button[aria-pressed="true"] b {
+  color: white;
+  background: var(--blue);
+}
+.droneList small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.batteryReadout {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  text-align: right;
+}
+.batteryReadout meter {
+  width: 43px;
+  height: 9px;
+}
+.batteryReadout meter::-webkit-meter-optimum-value {
+  background: #0aa888;
+}
+.fleetEditor select {
+  width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1a2f4b;
+}
+.includeUnit {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 7px;
+  cursor: pointer;
+}
+.includeUnit input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--blue);
+  margin: 0;
+}
+.published {
+  border-block: 1px solid var(--line);
+  padding: 11px 0;
+}
+.published summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #344663;
+}
+.published p {
+  margin: 6px 0;
+}
+.published a {
+  color: var(--blue);
+  text-decoration: none;
+  font-weight: 550;
+  margin-right: 10px;
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.published a:hover {
+  text-decoration: underline;
+}
+.fleetGrid,
+.totals dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.fleetGrid label {
+  gap: 5px;
+}
+.fleetInput {
+  display: flex;
+  align-items: center;
+  color: #63748e;
+  border: 1px solid #d5ddea;
+  border-radius: 7px;
+  height: 35px;
+  font-size: 11px;
+  padding-right: 9px;
+  font-weight: 500;
+}
+.fleetInput input {
+  font-size: 13px;
+  color: #152943;
+  height: 100%;
+  padding: 0 9px;
+  border-radius: 7px;
+  outline: none;
+}
+.fleetInput:focus-within {
+  border-color: var(--blue);
+}
+.fleetInput:has(:invalid) {
+  border-color: #c45516;
+}
+.totals {
+  background: #f5f8fc;
+  border-radius: 9px;
+  padding: 12px 14px;
+}
+.totals dl {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+.totals dt {
+  color: var(--muted);
+}
+.totals dd {
+  font-weight: 640;
+  margin: 3px 0 0;
+}
+.board {
+  isolation: isolate;
+}
+.dronePin {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  color: #ff9930;
+  touch-action: none;
+}
+.dronePin[aria-pressed="true"] {
+  color: #45dcf5;
+  z-index: 2;
+}
+.dronePin svg {
+  filter: drop-shadow(0 1px 0 #fff) drop-shadow(1px 3px 2px #18295175);
+}
+.dronePin span {
+  position: absolute;
+  background: #182c48;
+  color: white;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 17px;
+  bottom: calc(100% + 3px);
+  padding: 0 5px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+.dronePin[aria-pressed="true"] span {
+  background: #2253db;
+}
+.playback {
+  border-top: 1px solid var(--line);
+  background: white;
+  padding: 11px 23px;
+  display: grid;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.track,
+.flightStatus,
+.flightStatus span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.flightStatus strong {
+  color: var(--blue);
+  font-weight: 620;
+}
+.flightStatus span {
+  color: var(--muted);
+  gap: 6px;
+}
+.flightStatus span:last-child {
+  margin-left: auto;
+}
+.track input {
+  accent-color: var(--blue);
+  cursor: pointer;
+  flex: 1;
+}
+.track time:first-of-type {
+  font-weight: 650;
+}
+.track .icon:first-child {
+  background: var(--blue);
+  color: white;
+}
+.track select {
+  font-size: 12px;
+  height: 30px;
+}
+@media (max-width: 880px) {
+  .sectionTabs button span {
+    display: none;
+  }
+}
+@media (max-width: 605px) {
+  .playback {
+    padding: 10px;
+    font-size: 11px;
+  }
+  .track,
+  .flightStatus {
+    gap: 5px;
+  }
+  .track .icon {
+    width: 27px;
+    height: 28px;
+  }
+  .track select {
+    padding: 0;
+    font-size: 11px;
+  }
+  .track time:nth-of-type(2) {
+    display: none;
+  }
+  .dronePin svg {
+    width: 26px;
+    height: 22px;
+  }
+  .dronePin span {
+    font-size: 9px;
+  }
+}
+@media (max-width: 515px) {
+  .sectionTabs {
+    margin-left: auto;
+  }
+}
+@media (max-width: 435px) {
+  header .name,
+  header .divider {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .brand {
+    font-size: 0;
+  }
+  .flightStatus span:last-child {
+    display: none;
+  }
+}

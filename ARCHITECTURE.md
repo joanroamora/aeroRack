@@ -1,6 +1,6 @@
 # Architecture
 
-Working edition 0.3 • See docs/decisions.md for scope and trade-offs.
+Working edition 0.4 • See docs/decisions.md for scope and trade-offs.
 
 ## Current boundary
 
@@ -14,9 +14,15 @@ POST /inventory/simulate uses the same layout planner. The application construct
 
 Only the operator's inventory diagnostics compare physical and digital state directly. Do not pass this endpoint or difference map to a drone or reconciliation service. No observations or mission scores are fabricated in phase 05.
 
-## Future interfaces, not active services
+## Fleet boundary
 
-- Drone composes an immutable DroneProfile, a Battery, a NavigationStrategy and a SensorAdapter. Keep independent identity and mutable state per unit. Profiles hold price, date, currency, source, mass, dimensions, energy, endurance, power per state, horizontal and vertical speed, reserve, charging, sensors, computing and camera limits. Mark unknown values null or explicitly estimated.
+GET /fleet/profiles exposes immutable Hardware records with source links and simulation defaults. POST /fleet/simulate rebuilds the plan and creates one FleetTrial in a fresh SimPy environment. Each Drone owns its Battery, identity, frame history and state. FlightProfile contains the assumptions for that unit. The fleet API rejects stock and WMS payloads. The browser projects metric XYZ traces onto the layout, interpolates playback and displays predicted totals. The virtual clock controlling resource contention runs on the server.
+
+The current trial uses OUTBOUND → FLYING → RETURNING → QUEUED → CHARGING → IDLE. A low starting charge can bypass flight. An impossible range or missing station yields BLOCKED. See [fleet contract](docs/fleet.md) for tie-breaking, reference evidence and the constant-power model.
+
+## Future interfaces
+
+- Extend Drone with a NavigationStrategy and a SensorAdapter for inspection missions. Extend profiles with power by state, dated price quotes and sensor limits. Mark unknown values null or explicitly estimated.
 - The 0.1 candidate list covers Crazyflie 2.1 Brushless, Holybro X500 V2, Holybro PX4 Vision V1.5, ModalAI Starling 2 Max and Skydio R10. Verify availability, evidence of warehouse use, SDK, indoor navigation and suitability before selecting commercial models or tiers. Corvus One is a service reference. No prices or capabilities are asserted.
 - Mission allocates InspectionTasks with priorities and results. Drone state transitions are IDLE → ASSIGNED → NAVIGATING → SCANNING → PROCESSING → NAVIGATING or RETURNING → CHARGING → IDLE, plus PAUSED and FAILED. Reserve calculations must include a feasible return. Use an aisle graph, deterministic route selection and resource reservations for shared space and chargers.
 - SensorAdapter produces synthetic Observation and Evidence with capture time, confidence, source and error. Simulate occlusion, unreadable codes and missed detections. ReconciliationService compares observations with WMS state at capture time. Distinguish review of a reading from permission to post an adjustment. Only the offline evaluator can use physical state to score errors.

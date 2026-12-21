@@ -1,0 +1,79 @@
+import httpx
+import pytest
+
+from backend.main import app
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def client():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as session:
+        yield session
+
+
+async def test_profiles_and_trial(client):
+    catalog = (await client.get("/fleet/profiles")).json()
+    assert len(catalog) >= 3 and all(p["source"].startswith("https://") for p in catalog)
+    assert all(p["defaults"]["price_usd"] is None for p in catalog)
+    assert all(p["defaults"]["scenario_tier"] is None for p in catalog)
+    custom = {
+        **catalog[0]["defaults"],
+        "reserve_pct": 30,
+        "price_usd": 2000,
+        "scenario_tier": "mid",
+    }
+    body = {
+        "config": {},
+        "drones": [{"model_id": "eyesee", "profile": custom}, {"model_id": "eyesee"}],
+    }
+    r = await client.post("/fleet/simulate", json=body)
+    assert r.status_code == 200
+    a, b = r.json()["drones"]
+    assert a["flight_s"] < b["flight_s"]
+    assert (await client.get("/fleet/profiles")).json() == catalog
+    assert (await client.post("/fleet/simulate", json=body)).json() == r.json()
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"drones": []},
+        {"config": {"width": 2}},
+        {"drones": [{"model_id": "bad"}, {"model_id": "eyesee"}]},
+        {"drones": [{"model_id": "logis", "initial_pct": 101}, {"model_id": "logis"}]},
+        {"physical": {}},
+        {"commands": []},
+        {"wms": {}},
+    ],
+)
+async def test_reject_invalid_inputs_and_inventory(client, invalid):
+    body = {"config": {}, "drones": [{"model_id": "logis"}] * 2, **invalid}
+    assert (await client.post("/fleet/simulate", json=body)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"speed_m_s": 0},
+        {"energy_wh": -1},
+        {"charge_min": 0},
+        {"reserve_pct": 100},
+        {"price_usd": -1},
+        {"scenario_tier": "unknown"},
+    ],
+)
+async def test_invalid_profile(client, invalid):
+    profile = (await client.get("/fleet/profiles")).json()[0]["defaults"]
+    body = {
+        "config": {"drones": 1},
+        "drones": [{"model_id": "eyesee", "profile": {**profile, **invalid}}],
+    }
+    assert (await client.post("/fleet/simulate", json=body)).status_code == 422

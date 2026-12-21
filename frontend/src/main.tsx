@@ -9,10 +9,15 @@ import {
   AlertCircle,
   Boxes,
   LayoutGrid,
+  Drone,
 } from "lucide-react"
 import "@fontsource-variable/inter"
 import "./style.css"
 import "./inventory/style.css"
+import "./fleet/style.css"
+import { FleetPanel } from "./fleet/Panel"
+import { useFleet } from "./fleet/model"
+import { fleetText } from "./fleet/text"
 import Panel from "./inventory/Panel"
 import {
   simulate,
@@ -56,12 +61,14 @@ function App() {
   const [generation, restart] = useState(0)
   const [level, setLevel] = useState(1)
   const [stock, setStock] = useState<Stock>()
-  const [inventory, tab] = useState(false)
+  const [section, tab] = useState<"plan" | "inventory" | "fleet">("plan")
+  const inventory = section === "inventory",
+    flying = section === "fleet"
   const [layer, setLayer] = useState<Layer>("physical")
   const [selected, select] = useState("")
   const [stockError, setError] = useState("")
   const [issue, warn] = useState<Issue>()
-  const [busy, wait] = useState(false)
+  const [waiting, wait] = useState(false)
   const [history, record] = useState<Moves[]>([{}])
   const [index, jump] = useState(0)
   const [mobile, open] = useState(false)
@@ -72,6 +79,9 @@ function App() {
   const s = stockText[language]
   const title = name || t.warehouse + " 01"
   const moves = history[index]
+  const fleet = useFleet(plan, moves)
+  const busy = waiting || fleet.busy
+  const fleetTitle = fleetText[language].title
   function choose(id: string) {
     select(id)
     const match = /-L(\d+)-/.exec(id)
@@ -106,7 +116,7 @@ function App() {
     document.documentElement.lang = locales[language].tag
     document.title = "AeroRack · " + t.title
   }, [language, t])
-  async function request(c: Config, next: Moves[], i: number, regenerate = false) {
+  async function request(c: Config, next: Moves[], i: number, regenerate = false, reset = false) {
     if (busy) return
     wait(true)
     warn(undefined)
@@ -116,6 +126,7 @@ function App() {
       record(next)
       jump(i)
       if (regenerate) {
+        fleet.resize(reset ? 0 : result.config.drones)
         setStock(undefined)
         select("")
         setError("")
@@ -155,6 +166,7 @@ function App() {
       moves,
       ...plan,
       inventory: stock,
+      fleet: fleet.snapshot,
     }
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
@@ -227,11 +239,12 @@ function App() {
         )}
         <nav className="sectionTabs">
           <button
-            aria-pressed={!inventory}
+            aria-pressed={section === "plan"}
             aria-label={t.plan}
             disabled={busy}
             onClick={() => {
-              tab(false)
+              fleet.pause()
+              tab("plan")
               open(false)
               setError("")
             }}
@@ -244,7 +257,8 @@ function App() {
             aria-label={s.inventory}
             disabled={!plan || busy}
             onClick={() => {
-              tab(true)
+              fleet.pause()
+              tab("inventory")
               open(true)
               setError("")
               warn(undefined)
@@ -252,6 +266,22 @@ function App() {
           >
             <Boxes size={17} />
             <span>{s.inventory}</span>
+          </button>
+          <button
+            aria-pressed={flying}
+            aria-label={fleetTitle}
+            disabled={!plan || busy}
+            onClick={() => {
+              void fleet.load()
+              tab("fleet")
+              open(true)
+              choose("")
+              setError("")
+              warn(undefined)
+            }}
+          >
+            <Drone size={18} />
+            <span>{fleetTitle}</span>
           </button>
         </nav>
         <div className="actions">
@@ -283,9 +313,18 @@ function App() {
       <main className={mobile ? "expanded" : ""}>
         <button className="toggle" onClick={() => open(!mobile)}>
           {mobile ? <X size={17} /> : <SlidersHorizontal size={17} />}
-          {mobile ? t.close : inventory ? s.inventory : t.config}
+          {mobile ? t.close : inventory ? s.inventory : flying ? fleetTitle : t.config}
         </button>
-        {inventory && plan ? (
+        {flying && plan ? (
+          <FleetPanel
+            fleet={fleet}
+            language={language}
+            unit={unit}
+            pending={!!pending}
+            close={() => open(false)}
+            ports={plan.stations.length * plan.config.capacity}
+          />
+        ) : inventory && plan ? (
           <Panel
             key={generation}
             plan={plan}
@@ -320,7 +359,7 @@ function App() {
             reset={() => {
               if (!busy && confirm(stock ? t.resetQuestion + " " + s.clearPlan : t.resetQuestion)) {
                 changeLanguage(language)
-                void request(initial, [{}], 0, true)
+                void request(initial, [{}], 0, true, true)
               }
             }}
             apply={() => apply(config)}
@@ -333,6 +372,7 @@ function App() {
             <Workspace
               key={generation}
               plan={plan}
+              fleet={flying ? fleet : undefined}
               level={level}
               setLevel={chooseLevel}
               stock={stock}

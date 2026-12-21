@@ -1,6 +1,6 @@
 # Warehouse Project
 
-AeroRack is the working title of the warehouse and inventory simulator. Phase 05 covers geometry, stock and warehouse operations for later simulated drone inspections. The interface is available in Spanish and English. Technical documentation is in English.
+AeroRack is the working title of the warehouse and inventory simulator. Phase 06 adds simulated drone battery trials to the warehouse and stock workflows. The interface is available in Spanish and English. Technical documentation is in English.
 
 ## Start on this Windows workstation
 
@@ -45,6 +45,15 @@ The install command reads requirements.lock and frontend/package-lock.json. Use 
 
 ![Inventory view](docs/inventory.png)
 
+## Running a fleet trial
+
+1. Under **Plan → Gates and equipment**, choose the number of drones, charging stations and ports per station. Generate the plan. The example starts with two drones and two ports at one station.
+2. Open **Fleet**, select a drone and pick its commercial model. Expand **Published data** for sources. Adjust initial charge, reserve, estimated speeds, endurance and charging time per unit. Price in USD and scenario tier are optional. English defaults to ft/s and lb, Spanish to m/s and kg.
+3. Choose **Run cycle**. Watch each drone go to its aisle, hover, return and recharge. Select a marker or a row to see its status and cycle totals. Pause, drag the clock, use **Next state** or jump to the end. Try two EYESEE units on one port to see a queue.
+4. Export the plan to keep the inputs and predicted trace. The [fleet contract](docs/fleet.md) explains reference hardware, assumptions, limitations and replay.
+
+![Battery trials for a two-drone fleet](docs/fleet.png)
+
 ## Verification
 
 Run `.\warehouse.cmd check` from the root. It checks the installed Python packages, Ruff, Pytest, ESLint, TypeScript, Vite and Playwright. Browser tests start local servers when needed or reuse an already running pair. They write screenshots and failure evidence under .tmp. The optional manual GitHub Actions workflow uses a Windows runner. This project has no automatic remote trigger.
@@ -53,4 +62,4 @@ See [verification](docs/verification.md), [domain and API](docs/domain.md), [dec
 
 ## Limits
 
-This build covers phases 01–05. It does not simulate missions, charging or physical flights. The counts and floor clearances are modeling choices. They cannot establish structural safety, actual drone capacity, flight feasibility or commercial returns. The local generator supports up to 50,000 positions, constrained further by geometry. Detailed pixel slots are simplified above 3,500 slots per level. The inspector still exposes every position.
+This build covers phases 01–06. The energy trial uses a fixed test path. Mission allocation, collision avoidance, inspections and real aircraft control are outside this release. The counts and floor clearances are modeling choices. They cannot establish structural safety, actual drone capacity, flight feasibility or commercial returns. The local generator supports up to 50,000 positions, constrained further by geometry. Detailed pixel slots are simplified above 3,500 slots per level. The inspector still exposes every position.

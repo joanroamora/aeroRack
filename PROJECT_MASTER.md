@@ -1,6 +1,6 @@
 # Warehouse Project • Product scope
 
-Working edition 0.3, in English. The original 0.1 masters are preserved in the local wareHouseProjecto_docs.zip archive. This edition covers the approved work through phase 05.
+Working edition 0.4, in English. The original 0.1 masters are preserved in the local wareHouseProjecto_docs.zip archive. This edition covers the approved work through phase 06.
 
 ## Purpose
 
@@ -12,6 +12,8 @@ Build a reconfigurable, object-oriented warehouse generator at http://localhost:
 
 Phase 05 adds a seeded inventory scenario with a synthetic catalog, labeled pallets, packaged goods, controlled differences and complete pallet movements. Operators can compare physical and WMS layers, inspect a location and choose whether to post each operation to the WMS. These comparisons are scenario diagnostics. They do not measure drone detection accuracy.
 
+Phase 06 adds [battery trials](docs/fleet.md) for mixed fleets with commercial references, editable estimates, individual reserves and capacity-limited charging. The trial models one outbound flight, a hover and a return per eligible drone. Keep the trial independent of warehouse inventory and operational mission planning.
+
 ## Product journey through the MVP
 
 Configure a warehouse, seed stock and discrepancies, receive and dispatch goods, schedule missions and assign drones. Navigate to each position, simulate image capture and barcode interpretation, compare readings with the WMS, review exceptions, return and recharge. Report duration, coverage, positions/hour, reading quality, battery use, discrepancies, utilization, operating costs and estimated return against manual counting. Provide automated execution, operator review and discrete stepping.
@@ -22,4 +24,4 @@ Separate physical inventory, WMS records and observations. The simulated sensor 
 
 The 0.1 notes cite unverified TYTO/OTUS rates of COP 2,400–6,000 per staffed position or COP 800–2,000 for client operation and COP 10 million for setup. Do not use these as quotes. Validate service volume, frequency, contract terms, wages, support costs, willingness to pay and savings before estimating profit. Revenue alone cannot establish viability.
 
-No commercial integrations, hardware purchases, physical safety validation, production multi-tenancy, realistic camera claims, SLAM or model training in the initial MVP. Commercial name, pilot site, hardware evidence and verified regional reference data remain open. Architectural or other high-impact changes require owner approval. Routine phase 01–05 work can proceed locally.
+No commercial integrations, hardware purchases, physical safety validation, production multi-tenancy, realistic camera claims, SLAM or model training in the initial MVP. Commercial name, pilot site, hardware validation and verified regional reference data remain open. Architectural or other high-impact changes require owner approval. Routine phase 01–06 work can proceed locally.

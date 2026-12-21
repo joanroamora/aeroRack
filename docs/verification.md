@@ -1,5 +1,15 @@
 # Local verification
 
+## Phase 06
+
+The full local Windows check passed with 80 Python tests and 11 Playwright tests. Package consistency, Ruff checks and formatting, ESLint, TypeScript and the production Vite build also passed. The local site, health endpoint and profile catalog returned HTTP 200. Tests used the local Python virtual environment and project frontend dependencies.
+
+The browser suite checks the US and Colombian defaults, lengths, areas, volumes, speed, mass and export. Switching languages during paused playback preserved the clock and battery, and entering 5 ft/s yielded 1.524 m/s. Other cases exercise reserve, return, queueing, a low starting charge, missing stations, changing models, per-drone settings and a 390 × 844 viewport.
+
+The [example request](fleet.md) was run twice through the local proxy. Both runs returned identical traces with 864 s flight per drone, 4,320 s wait for D02 and 9,504 s total. With 100 identical drones on one port, both runs again matched, with 427,680 s wait for D100 and 432,864 s total. All reached 100% charge. This checks simulated resource ordering only. No physical flights or remote workflows ran.
+
+[Two-drone flight view](fleet.png)
+
 ## Phase 05
 
 The full Windows check passed with 55 Python tests and eight Playwright tests, including the phase 04 suite. Python dependency consistency, Ruff checks and formatting, ESLint, TypeScript and the production Vite build passed. No remote jobs ran.

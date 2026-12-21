@@ -35,11 +35,14 @@ import {
   type Language,
 } from "./model"
 import { Details } from "./inventory/Details"
+import { Markers, Playback } from "./fleet/Playback"
+import type { Fleet } from "./fleet/model"
 import { stockText, type Layer, type Stock } from "./inventory/model"
 const PlanArt = lazy(() => import("./rendering/PlanArt"))
 
 type Props = {
   plan: Plan
+  fleet?: Fleet
   t: Copy
   unit: Unit
   level: number
@@ -145,6 +148,7 @@ function Inspector({
 
 export default function Workspace({
   plan,
+  fleet,
   t,
   unit,
   level,
@@ -208,6 +212,7 @@ export default function Workspace({
   }, [zoom])
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (busy || drag.current || e.button !== 0) return
+    if ((e.target as Element).closest("[data-drone]")) return
     toggle(false)
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-rack]")?.dataset.rack
     const rack = tool === "select" ? plan.racks.find((r) => r.id === id) : undefined
@@ -407,6 +412,7 @@ export default function Workspace({
                 style={style(s.rect)}
               />
             ))}
+            {fleet && <Markers fleet={fleet} ratio={ratio} language={language} />}
           </div>
         </div>
         <div className="tools floating">
@@ -565,30 +571,39 @@ export default function Workspace({
           />
         )}
       </div>
-      <footer>
-        <span>
-          <Scan />
-          {t.area}
-          <b>
-            {Number(fromMetric(c.width * c.depth, unit, 2).toFixed(1))} {unit}²
-          </b>
-        </span>
-        <span>
-          <Columns3 />
-          {t.racks}
-          <b>{c.racks}</b>
-        </span>
-        <span>
-          <Layers3 />
-          {t.levels}
-          <b>{c.levels}</b>
-        </span>
-        <span>
-          <Box />
-          {t.positions}
-          <b>{plan.positions}</b>
-        </span>
-      </footer>
+      {fleet ? (
+        <Playback
+          fleet={fleet}
+          language={language}
+          unit={unit}
+          ports={plan.stations.length * plan.config.capacity}
+        />
+      ) : (
+        <footer>
+          <span>
+            <Scan />
+            {t.area}
+            <b>
+              {Number(fromMetric(c.width * c.depth, unit, 2).toFixed(1))} {unit}²
+            </b>
+          </span>
+          <span>
+            <Columns3 />
+            {t.racks}
+            <b>{c.racks}</b>
+          </span>
+          <span>
+            <Layers3 />
+            {t.levels}
+            <b>{c.levels}</b>
+          </span>
+          <span>
+            <Box />
+            {t.positions}
+            <b>{plan.positions}</b>
+          </span>
+        </footer>
+      )}
     </>
   )
 }

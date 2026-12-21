@@ -1,8 +1,8 @@
 # Delivery roadmap
 
-Working edition 0.3 • The current authorization ends with phase 05.
+Working edition 0.4 • The current delivery covers phases 01–06.
 
-Local status — H1 covers the implemented generator and inventory flow through phase 05. See [test evidence](docs/verification.md). Phase 06 and later work remain pending.
+H1 covers the generator and inventory flow through phase 05. H2 has started with the [phase 06 fleet trial](docs/fleet.md). See [test evidence](docs/verification.md). Phase 07 is next.
 
 | Phase | Outcome and acceptance |
 | --- | --- |
