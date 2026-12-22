@@ -89,6 +89,10 @@ function App() {
   const mission = useMission(plan, moves, level, fleet, stock, setStock)
   const busy = waiting || fleet.busy || mission.busy
   const missionTitle = copy(language).title
+  const fleetLevel = flying && fleet.playing ? fleet.rows[fleet.selected]?.frame.level : null
+  useEffect(() => {
+    if (fleetLevel) setLevel(fleetLevel)
+  }, [fleetLevel])
   useEffect(() => {
     if (!inspecting) return
     if (mission.followLevel) setLevel(mission.followLevel)
@@ -404,6 +408,7 @@ function App() {
             pending={!!pending}
             close={() => open(false)}
             ports={plan.stations.length * plan.config.capacity}
+            gates={plan.gates.length}
           />
         ) : inventory && plan ? (
           <Panel

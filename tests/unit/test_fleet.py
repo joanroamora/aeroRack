@@ -1,4 +1,5 @@
 from dataclasses import replace
+from itertools import groupby
 
 import pytest
 
@@ -16,9 +17,18 @@ def trial(*units, **config):
     return FleetTrial(plan, list(units))
 
 
+def completed_locations(drone_result: dict) -> list[str]:
+    locs = [
+        f["location"]
+        for f in drone_result["frames"]
+        if f["state"] == "FLYING" and f["activity"] in ("inspecting", "verifying", "patrolling")
+    ]
+    return [loc for loc, _ in groupby(locs)]
+
+
 @pytest.mark.parametrize("model", CATALOG, ids=lambda m: m.id)
 @pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
-def test_cycle_returns_with_reserve_and_recharges(model, orientation):
+def test_cycle_completes_single_pass_and_recharges(model, orientation):
     setup = DroneSetup(model.id, model.defaults)
     sim = trial(setup, orientation=orientation, depth=30)
     result = sim.run()
@@ -34,31 +44,83 @@ def test_cycle_returns_with_reserve_and_recharges(model, orientation):
         State.CHARGING,
         State.IDLE,
     ]
-    assert min(f.pct for f in frames) == pytest.approx(20)
-    assert next(f for f in frames if f.state == State.RETURNING).pct > 20
+    visited = completed_locations(data)
+    assert len(visited) == len(set(visited)) == data["stops"]
+    assert data["assigned"] == 240
+    if data["reason"] == "reserve_reached":
+        assert 0 < data["stops"] < 240
+    else:
+        assert data["reason"] is None and data["stops"] == 240
+    assert min(f.pct for f in frames) >= 20 - 1e-6
     assert frames[-1].position == frames[0].position and frames[-1].pct == 100
-    assert data["consumed_wh"] == pytest.approx(model.defaults.energy_wh * 0.8)
-    assert data["charged_wh"] == data["consumed_wh"]
-    assert data["flight_s"] == pytest.approx(model.defaults.endurance_min * 48)
-    assert data["charge_s"] == pytest.approx(model.defaults.charge_min * 48)
+    assert data["charged_wh"] == pytest.approx(data["consumed_wh"])
+    assert data["flight_s"] > 0 and data["charge_s"] > 0
+
+
+def test_reserve_cuts_cycle_short_without_violating_battery_limit():
+    tight = replace(UNIT, profile=replace(UNIT.profile, reserve_pct=75))
+    data = trial(tight).run()["drones"][0]
+    assert data["reason"] == "reserve_reached"
+    assert 0 < data["stops"] < data["assigned"] == 240
+    assert min(f["pct"] for f in data["frames"]) >= 75 - 1e-6
+    assert next(f for f in data["frames"] if f["state"] == "RETURNING")["pct"] > 75
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+@pytest.mark.parametrize("task", ["rack_inspection", "gate_verification", "aisle_patrol"])
+def test_two_drones_partition_tasks_with_no_overlap_and_single_pass(orientation, task):
+    setup = replace(UNIT, task=task)
+    results = trial(setup, setup, orientation=orientation, depth=30).run()["drones"]
+    first = completed_locations(results[0])
+    second = completed_locations(results[1])
+    # Neither drone repeats its own stops, and the two drones never duplicate each other's work.
+    assert len(first) == len(set(first)) and len(second) == len(set(second))
+    assert set(first).isdisjoint(set(second))
+    combined = set(first) | set(second)
+    if task == "rack_inspection":
+        assert len(first) == 120 and len(second) == 120 and len(combined) == 240
+        assert {loc.split("-")[0] for loc in first} == {"R01", "R02", "R03", "R04"}
+        assert {loc.split("-")[0] for loc in second} == {"R05", "R06", "R07", "R08"}
+    elif task == "gate_verification":
+        assert combined == {"IN01", "IN02", "OUT01", "OUT02"}
+    else:
+        assert combined == {"AISLE-01", "AISLE-02", "AISLE-03", "AISLE-04"}
+
+
+def test_more_drones_than_aisles_still_avoids_overlap():
+    results = trial(UNIT, UNIT, UNIT, aisles=1, racks=2).run()["drones"]
+    sets = [set(completed_locations(r)) for r in results]
+    assert sum(len(s) for s in sets) == 60
+    assert len(set().union(*sets)) == 60
+    assert all(r["stops"] == r["assigned"] == 20 for r in results)
 
 
 def test_one_port_fifo_and_battery_isolation():
     sim = trial(UNIT, UNIT, UNIT, capacity=1)
     assert sim.drones[0].battery is not sim.drones[1].battery
     results = sim.run()["drones"]
-    assert [r["wait_s"] for r in results] == [0, 4320, 8640]
     assert len({r["id"] for r in results}) == 3
-    for prev, nxt in zip(results, results[1:], strict=False):
-        start = next(f for f in nxt["frames"] if f["state"] == "CHARGING")
-        assert start["at_s"] == prev["frames"][-1]["at_s"]
-        assert start["pct"] == 20
+    assert sum(r["stops"] for r in results) == 240
+    # Charging windows on a single-port station never overlap and follow landing order.
+    windows = sorted(
+        (
+            next(f["at_s"] for f in r["frames"] if f["state"] == "CHARGING"),
+            r["frames"][-1]["at_s"],
+            r["wait_s"],
+        )
+        for r in results
+    )
+    assert windows[0][2] == 0
+    assert windows[1][2] > 0 and windows[2][2] > windows[1][2]
+    for prev, nxt in zip(windows, windows[1:], strict=False):
+        assert nxt[0] == pytest.approx(prev[1])
 
 
 def test_independent_stations_and_multiple_ports():
     results = trial(UNIT, UNIT, UNIT, UNIT, chargers=2, capacity=2).run()["drones"]
     assert [r["station"] for r in results] == ["S01", "S02", "S01", "S02"]
     assert all(r["wait_s"] == 0 for r in results)
+    assert sum(r["stops"] for r in results) == 240
 
 
 def test_partial_unsafe_start_and_disabled_unit():
@@ -68,9 +130,21 @@ def test_partial_unsafe_start_and_disabled_unit():
     charging, idle, flying = sim.run()["drones"]
     assert charging["flight_s"] == 0 and charging["reason"] == "low_start"
     assert charging["charged_wh"] == 54
-    assert idle["frames"] == [dict(at_s=0, state="IDLE", pct=25, position=sim.drones[1].position)]
-    assert flying["consumed_wh"] == 30
-    assert flying["charged_wh"] == 48
+    assert idle["frames"] == [
+        dict(
+            at_s=0,
+            state="IDLE",
+            pct=25,
+            position=sim.drones[1].position,
+            location="S01",
+            activity="idle",
+            level=None,
+        )
+    ]
+    assert flying["consumed_wh"] > 0
+    assert flying["charged_wh"] == pytest.approx(
+        UNIT.profile.energy_wh * 0.3 + flying["consumed_wh"]
+    )
     assert flying["wait_s"] == 0
 
 
@@ -85,12 +159,21 @@ def test_no_station_or_impossible_distance_blocks_departure():
         assert result["frames"][0]["state"] == "BLOCKED"
 
 
+def test_gate_verification_blocks_when_warehouse_has_no_gates():
+    setup = replace(UNIT, task="gate_verification")
+    data = trial(setup, receiving=0, dispatch=0).run()["drones"][0]
+    assert data["reason"] == "no_gates"
+    assert data["stops"] == 0 and data["assigned"] == 0
+    assert data["frames"][0]["state"] == "BLOCKED"
+
+
 def test_heterogeneous_fleet_and_nondefault_reserve():
     custom = replace(UNIT, profile=replace(UNIT.profile, reserve_pct=35))
     other = DroneSetup(CATALOG[1].id, CATALOG[1].defaults)
     a, b = trial(custom, other).run()["drones"]
-    assert a["flight_s"] == 702 and b["flight_s"] == 1440
-    assert min(f["pct"] for f in a["frames"]) == 35
-    assert min(f["pct"] for f in b["frames"]) == 20
+    assert a["stops"] == 120 and b["stops"] == 120
+    assert a["flight_s"] > b["flight_s"]
+    assert min(f["pct"] for f in a["frames"]) >= 35
+    assert min(f["pct"] for f in b["frames"]) >= 20
     assert UNIT.profile.reserve_pct == 20
     assert trial().run()["drones"] == []

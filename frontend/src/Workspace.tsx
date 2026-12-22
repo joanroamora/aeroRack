@@ -429,7 +429,9 @@ export default function Workspace({
                 style={style(s.rect)}
               />
             ))}
-            {fleet && <Markers fleet={fleet} ratio={ratio} language={language} />}
+            {fleet && (
+              <Markers fleet={fleet} plan={plan} level={level} ratio={ratio} language={language} />
+            )}
             {mission && (
               <MissionMap m={mission} ratio={ratio} level={level} language={language} plan={plan} />
             )}

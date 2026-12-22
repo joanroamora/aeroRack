@@ -8,6 +8,7 @@ from typing import Literal
 from backend.domain.warehouse import ChargingStation
 
 Tier = Literal["budget", "mid", "advanced"]
+TaskType = Literal["rack_inspection", "gate_verification", "aisle_patrol"]
 
 Point3D = tuple[float, float, float]
 
@@ -89,6 +90,9 @@ class Frame:
     state: State
     pct: float
     position: Point3D | None
+    location: str = ""
+    activity: str = ""
+    level: int | None = None
 
 
 @dataclass(slots=True)
@@ -100,6 +104,7 @@ class Drone:
     enabled: bool
     station: ChargingStation | None
     position: Point3D | None
+    task: TaskType = "rack_inspection"
     battery: Battery = field(init=False)
     state: State = State.IDLE
     reason: str | None = None
@@ -112,10 +117,25 @@ class Drone:
         capacity = self.profile.energy_wh
         self.battery = Battery(capacity, capacity * self.initial_pct / 100)
 
-    def change(self, at_s: float, state: State):
+    def change(
+        self,
+        at_s: float,
+        state: State,
+        location: str = "",
+        activity: str = "",
+        level: int | None = None,
+    ):
         self.state = state
         self.frames.append(
-            Frame(round(at_s, 6), state, round(self.battery.percent, 6), self.position)
+            Frame(
+                round(at_s, 6),
+                state,
+                round(self.battery.percent, 6),
+                self.position,
+                location,
+                activity,
+                level,
+            )
         )
 
     def leg_time(self, start: Point3D, end: Point3D) -> float:

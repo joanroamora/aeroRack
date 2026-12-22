@@ -11,7 +11,7 @@ import { strings, type Plan, type Language } from "../model"
 import { levelPalette } from "../rendering/levels"
 import { Level } from "./Level"
 import { Pins } from "../fleet/Playback"
-import { elapsed } from "../fleet/model"
+import { elapsed, formatLocation } from "../fleet/model"
 import type { Mission } from "./model"
 import { copy } from "./text"
 
@@ -32,6 +32,8 @@ export function MissionMap({
   const route = m.paths.get(m.focused ?? "")
   const horizontal = plan.config.orientation === "horizontal"
   const active = new Map(m.inspecting.map((f) => [f.location, f]))
+  const showGates = m.run ? m.run.input.include_gates : m.includeGates && plan.gates.length > 0
+  const showPatrol = m.run ? m.run.input.include_patrol : m.includePatrol
   return (
     <>
       <svg
@@ -42,18 +44,25 @@ export function MissionMap({
         {route && (
           <path
             d={route
-              .map((p, i) =>
-                p.target_level === level && p.state === "NAVIGATING" && route[i + 1]
-                  ? "M" +
-                    p.position[0] * ratio +
-                    "," +
-                    p.position[1] * ratio +
-                    "L" +
-                    route[i + 1].position[0] * ratio +
-                    "," +
-                    route[i + 1].position[1] * ratio
-                  : "",
-              )
+              .map((p, i) => {
+                const next = route[i + 1]
+                if (!next) return ""
+                const visibleLevel = p.target_level === level || p.target_level === null
+                const moving =
+                  p.state === "NAVIGATING" ||
+                  (p.task === "aisle_patrol" && p.state === "SCANNING")
+                if (!visibleLevel || !moving) return ""
+                return (
+                  "M" +
+                  p.position[0] * ratio +
+                  "," +
+                  p.position[1] * ratio +
+                  "L" +
+                  next.position[0] * ratio +
+                  "," +
+                  next.position[1] * ratio
+                )
+              })
               .join("")}
             stroke={levelPalette(level).accent}
             strokeWidth="2"
@@ -62,6 +71,56 @@ export function MissionMap({
             fill="none"
           />
         )}
+        {showPatrol &&
+          plan.aisles.map((a, idx) => {
+            const key = "AISLE-" + String(idx + 1).padStart(2, "0")
+            const here = active.get(key)
+            const done = m.completedChecks.has(key)
+            return (
+              <line
+                key={key}
+                data-patrol={key}
+                x1={(horizontal ? a.x : a.x + a.w / 2) * ratio}
+                y1={(horizontal ? a.y + a.h / 2 : a.y) * ratio}
+                x2={(horizontal ? a.x + a.w : a.x + a.w / 2) * ratio}
+                y2={(horizontal ? a.y + a.h / 2 : a.y + a.h) * ratio}
+                stroke={here ? "#ffcd35" : done ? "#0a9a73" : "#4c5fd5"}
+                strokeWidth={here ? 4 : 2.5}
+                strokeDasharray={done ? undefined : "6 4"}
+                opacity={here || done ? 0.85 : 0.45}
+              />
+            )
+          })}
+        {showGates &&
+          plan.gates.map((g) => {
+            const cx = (g.rect.x + g.rect.w / 2) * ratio
+            const cy = (g.rect.y + g.rect.h / 2) * ratio
+            const here = active.get(g.id)
+            const done = m.completedChecks.has(g.id)
+            const r = here ? 7 : 5
+            return (
+              <g key={g.id}>
+                {here && here.state !== "NAVIGATING" && (
+                  <line
+                    data-scan={g.id}
+                    x1={here.position[0] * ratio}
+                    y1={here.position[1] * ratio}
+                    x2={cx}
+                    y2={cy}
+                    stroke="#ffbf26"
+                    strokeWidth={4}
+                  />
+                )}
+                <polygon
+                  data-gate-target={g.id}
+                  points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
+                  fill={here ? "#ffcd35" : done ? "#0a9a73" : "#fff"}
+                  stroke={done ? "#fff" : "#172942"}
+                  strokeWidth={1.5}
+                />
+              </g>
+            )
+          })}
         {plan.racks.map((r) =>
           r.levels[level - 1].locations.map((loc) => {
             if (!m.targets.has(loc.id)) return null
@@ -106,18 +165,33 @@ export function MissionMap({
           const floor = f.target_level
           const reading = f.state === "SCANNING" || f.state === "PROCESSING"
           const prefix = reading ? "" : "→ "
+          const loc = formatLocation(f.location, language)
+          const badge = floor
+            ? prefix + (language === "es" ? "N" : "L") + floor
+            : f.location && f.state !== "RETURNING" && f.state !== "IDLE"
+              ? prefix + loc
+              : undefined
+          const color = floor
+            ? levelPalette(floor).accent
+            : f.task === "gate_verification" && f.state !== "RETURNING" && f.state !== "IDLE"
+              ? f.location.startsWith("OUT")
+                ? "#d96b1f"
+                : "#088f7b"
+              : f.task === "aisle_patrol" && f.state !== "RETURNING" && f.state !== "IDLE"
+                ? "#4c5fd5"
+                : undefined
           return {
             id: f.id,
             position: f.position,
             title: [
               t[f.state],
               floor && prefix + strings[language].level + " " + floor,
-              floor && f.location,
+              loc && f.state !== "IDLE" && loc,
             ]
               .filter(Boolean)
               .join(" · "),
-            badge: floor ? prefix + (language === "es" ? "N" : "L") + floor : undefined,
-            color: floor ? levelPalette(floor).accent : undefined,
+            badge,
+            color,
           }
         })}
       />
@@ -146,6 +220,7 @@ export function MissionControls({
   const done = m.phase === "done",
     stopped = m.phase === "stopped"
   const f = m.tracked
+  const activeHere = f?.state === "SCANNING" || f?.state === "PROCESSING"
   return (
     <div className="missionStrip">
       <time>{elapsed(m.time)}</time>
@@ -154,16 +229,30 @@ export function MissionControls({
       </b>
       <span className="trackingState">
         {f?.id} · {f && t[f.state]}{" "}
-        {f?.target_level && (
+        {f?.target_level ? (
           <>
-            <Level
-              number={f.target_level}
-              language={language}
-              destination={f.state !== "SCANNING" && f.state !== "PROCESSING"}
-            />{" "}
+            <Level number={f.target_level} language={language} destination={!activeHere} />{" "}
             {f.location}
           </>
-        )}
+        ) : f?.location && f.task === "gate_verification" && f.state !== "RETURNING" ? (
+          <>
+            <span
+              className={"taskPill " + (f.location.startsWith("OUT") ? "dispatchPill" : "gatePill")}
+            >
+              {!activeHere && "→ "}
+              {t.gateTag}
+            </span>{" "}
+            {f.location}
+          </>
+        ) : f?.location && f.task === "aisle_patrol" && f.state !== "RETURNING" ? (
+          <>
+            <span className="taskPill patrolPill">
+              {!activeHere && "→ "}
+              {t.patrolTag}
+            </span>{" "}
+            {formatLocation(f.location, language)}
+          </>
+        ) : null}
       </span>
       {m.phase === "review" ? (
         <button className="secondary" onClick={open}>

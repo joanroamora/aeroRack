@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react"
-import type { Moves, Plan } from "../model"
+import type { Language, Moves, Plan } from "../model"
 
 type XYZ = [number, number, number]
+export type TaskType = "rack_inspection" | "gate_verification" | "aisle_patrol"
 export type Settings = {
   energy_wh: number
   endurance_min: number
@@ -27,18 +28,30 @@ export type Hardware = {
   processor: string | null
   defaults: Settings
 }
-export type Setup = { model_id: string; profile: Settings; initial_pct: number; enabled: boolean }
-type Frame = {
+export type Setup = {
+  model_id: string
+  profile: Settings
+  initial_pct: number
+  enabled: boolean
+  task: TaskType
+}
+export type Frame = {
   at_s: number
   state: "OUTBOUND" | "FLYING" | "RETURNING" | "QUEUED" | "CHARGING" | "IDLE" | "BLOCKED"
   pct: number
   position: XYZ | null
+  location?: string
+  activity?: string
+  level?: number | null
 }
 type Result = {
   id: string
   station: string | null
   model_id: string
-  reason: null | "low_start" | "no_station" | "insufficient_range"
+  task: TaskType
+  assigned: number
+  stops: number
+  reason: null | "low_start" | "no_station" | "no_gates" | "insufficient_range" | "reserve_reached"
   consumed_wh: number
   charged_wh: number
   wait_s: number
@@ -53,6 +66,18 @@ export function elapsed(seconds: number) {
   return [Math.floor(n / 3600), Math.floor(n / 60) % 60, n % 60]
     .map((i) => String(i).padStart(2, "0"))
     .join(":")
+}
+
+export function formatLocation(location: string | undefined, language: Language) {
+  if (!location) return ""
+  if (location.startsWith("AISLE-")) {
+    return (language === "es" ? "P" : "A") + location.slice(6)
+  }
+  return location
+}
+
+function defaultTask(): TaskType {
+  return "rack_inspection"
 }
 
 // A zero-duration queue can have the same timestamp as the start of charging.
@@ -79,7 +104,7 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
   const [selected, select] = useState(0)
   const [trial, show] = useState<Trial>()
   const [time, setTime] = useState(0)
-  const [speed, setSpeed] = useState(60)
+  const [speed, setSpeed] = useState(15)
   const [playing, play] = useState(false)
   const [busy, wait] = useState(false)
   const [error, fail] = useState(false)
@@ -142,6 +167,7 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
           profile: model.defaults,
           initial_pct: 100,
           enabled: true,
+          task: defaultTask(),
         }
       )
     },
@@ -182,6 +208,9 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
       state: r || !d.enabled ? "IDLE" : "BLOCKED",
       pct: d.initial_pct,
       position: r ? [r.x + r.w / 2, r.y + r.h / 2, 0] : null,
+      location: station?.id ?? "",
+      activity: r || !d.enabled ? "idle" : "blocked",
+      level: null,
     }
     return {
       id: result?.id ?? "D" + String(i + 1).padStart(2, "0"),

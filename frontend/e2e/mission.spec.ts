@@ -209,3 +209,22 @@ test("rack scope uses the assigned drone price and custom rate for ROI", async (
     data.result.observations.every((o: { location: string }) => o.location.startsWith("R04-")),
   ).toBe(true)
 })
+test("mission can include gate verification and aisle patrol alongside rack inspection", async ({
+  page,
+}) => {
+  await example(page)
+  await page.getByLabel("Posiciones a inspeccionar").selectOption("rack")
+  await page.getByLabel("Verificar puertas (recepción y despacho)").check()
+  await page.getByLabel("Patrullar pasillos").check()
+  await expect(page.locator("[data-gate-target]")).toHaveCount(4)
+  await expect(page.locator("[data-patrol]")).toHaveCount(4)
+  await button(page, "Iniciar misión").click()
+  await button(page, "Ir al final").click()
+  await button(page, "Ver reporte").click()
+  await expect(page.getByRole("dialog")).toContainText("4 puertas verificadas")
+  await expect(page.getByRole("dialog")).toContainText("4 pasillos patrullados")
+  const data = JSON.parse(await download(page, "JSON"))
+  expect(data.result.report.gate_checks).toBe(4)
+  expect(data.result.report.aisle_patrols).toBe(4)
+  expect(data.result.task_checks).toHaveLength(8)
+})

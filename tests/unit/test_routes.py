@@ -109,3 +109,46 @@ def test_available_charge_and_previous_assignments_matter_on_repeat_visits():
     sim.run([slot])
     assert sim.visits == {"D02": 1, "D03": 1}
     assert sim.active[0].flight_s == 0
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_direct_aisle_transition_without_unnecessary_return_to_base(orientation):
+    sim = planner((UNIT,), depth=30, orientation=orientation)
+    keys = ["R01-L01-C10", "R03-L01-C10", "R05-L01-C10"]
+    events = sim.run(keys)
+    # One sortie covers all three aisles directly and returns to base only once at the end.
+    assert len([e for e in events if e["state"] == "IDLE"]) == 1
+    scans = [e for e in events if e["state"] == "SCANNING"]
+    assert [e["location"] for e in scans] == keys
+    for zone in range(len(sim.plan.aisles) + 2):
+        spans = sorted(
+            (r["start"], r["end"]) for r in sim.reservations.intervals if r["zone"] == zone
+        )
+        assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:], strict=False))
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_zone_tasks_gates_and_patrol_protect_shared_airspace(orientation):
+    sim = planner((UNIT, UNIT), depth=30, orientation=orientation)
+    keys = ["R01-L01-C01", "R03-L01-C01"]
+    events = sim.run(keys, include_gates=True, include_patrol=True)
+    completed = [e for e in events if e["state"] == "PROCESSING"]
+    assert {e["location"] for e in completed if e["task"] == "rack_inspection"} == set(keys)
+    assert {e["location"] for e in completed if e["task"] == "gate_verification"} == {
+        "IN01",
+        "IN02",
+        "OUT01",
+        "OUT02",
+    }
+    assert {e["location"] for e in completed if e["task"] == "aisle_patrol"} == {
+        "AISLE-01",
+        "AISLE-02",
+        "AISLE-03",
+        "AISLE-04",
+    }
+    assert min(e["pct"] for e in events) >= 20
+    for zone in range(len(sim.plan.aisles) + 2):
+        spans = sorted(
+            (r["start"], r["end"]) for r in sim.reservations.intervals if r["zone"] == zone
+        )
+        assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:], strict=False))

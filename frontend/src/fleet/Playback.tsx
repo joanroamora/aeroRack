@@ -1,8 +1,9 @@
 import { Play, Pause, SkipForward, StepForward } from "lucide-react"
-import { elapsed, type Fleet } from "./model"
+import { elapsed, formatLocation, type Fleet } from "./model"
 import { Status } from "./Panel"
 import { fleetText } from "./text"
-import type { Language, Unit } from "../model"
+import { levelPalette } from "../rendering/levels"
+import type { Language, Plan, Unit } from "../model"
 
 export function Playback({
   fleet: f,
@@ -82,28 +83,174 @@ export function Playback({
   )
 }
 
+function targetPoint(plan: Plan, location: string | undefined, level: number) {
+  if (!location) return null
+  const gate = plan.gates.find((g) => g.id === location)
+  if (gate) return { x: gate.rect.x + gate.rect.w / 2, y: gate.rect.y + gate.rect.h / 2 }
+  for (const rack of plan.racks) {
+    const slot = rack.levels[level - 1]?.locations.find((s) => s.id === location)
+    if (slot) return { x: slot.x, y: slot.y }
+  }
+  return null
+}
+
 // The map is a projection. Group coincident units without changing their coordinates.
 export function Markers({
   fleet: f,
+  plan,
+  level,
   ratio,
   language,
 }: {
   fleet: Fleet
+  plan: Plan
+  level: number
   ratio: number
   language: Language
 }) {
   const t = fleetText[language]
+  const focused = f.rows[f.selected]
+  const frames = focused?.result?.frames
+  const routeColor =
+    focused?.setup.task === "gate_verification"
+      ? "#088f7b"
+      : focused?.setup.task === "aisle_patrol"
+        ? "#4c5fd5"
+        : levelPalette(level).accent
+  const routePath =
+    frames && frames.length > 1
+      ? frames
+          .map((frame, i) => {
+            const next = frames[i + 1]
+            if (!frame.position || !next?.position) return ""
+            if (frame.state !== "OUTBOUND" && frame.state !== "FLYING") return ""
+            if (frame.level && frame.level !== level) return ""
+            if (
+              frame.position[0] === next.position[0] &&
+              frame.position[1] === next.position[1]
+            )
+              return ""
+            return (
+              "M" +
+              frame.position[0] * ratio +
+              "," +
+              frame.position[1] * ratio +
+              "L" +
+              next.position[0] * ratio +
+              "," +
+              next.position[1] * ratio
+            )
+          })
+          .join("")
+      : ""
   return (
-    <Pins
-      ratio={ratio}
-      selected={f.selected}
-      select={f.select}
-      pins={f.rows.map(({ id, frame, setup }) => ({
-        id,
-        position: frame.position,
-        title: setup.enabled ? t[frame.state] : t.disabled,
-      }))}
-    />
+    <>
+      <svg
+        className="flightPath"
+        width={ratio * plan.config.width}
+        height={ratio * plan.config.depth}
+      >
+        {routePath && (
+          <path
+            d={routePath}
+            stroke={routeColor}
+            strokeWidth="2"
+            strokeDasharray="4 5"
+            opacity=".65"
+            fill="none"
+          />
+        )}
+        {f.rows.map(({ id, frame }) => {
+          if (!frame.position || frame.state !== "FLYING") return null
+          if (frame.activity === "inspecting" || frame.activity === "verifying") {
+            const pt = targetPoint(plan, frame.location, level)
+            if (!pt) return null
+            const beam = frame.activity === "verifying" ? "#0aa888" : "#ffbf26"
+            return (
+              <g key={id}>
+                <line
+                  data-fleet-scan={frame.location}
+                  x1={frame.position[0] * ratio}
+                  y1={frame.position[1] * ratio}
+                  x2={pt.x * ratio}
+                  y2={pt.y * ratio}
+                  stroke={beam}
+                  strokeWidth={3.5}
+                />
+                <circle
+                  cx={pt.x * ratio}
+                  cy={pt.y * ratio}
+                  r={5.5}
+                  fill={beam}
+                  stroke="#172942"
+                  strokeWidth={1.5}
+                />
+              </g>
+            )
+          }
+          if (frame.activity === "patrolling" && frame.location?.startsWith("AISLE-")) {
+            const aisleIdx = Number(frame.location.slice(6)) - 1
+            const aisle = plan.aisles[aisleIdx]
+            if (!aisle) return null
+            const h = plan.config.orientation === "horizontal"
+            return (
+              <line
+                key={id}
+                data-fleet-patrol={frame.location}
+                x1={(h ? aisle.x : aisle.x + aisle.w / 2) * ratio}
+                y1={(h ? aisle.y + aisle.h / 2 : aisle.y) * ratio}
+                x2={(h ? aisle.x + aisle.w : aisle.x + aisle.w / 2) * ratio}
+                y2={(h ? aisle.y + aisle.h / 2 : aisle.y + aisle.h) * ratio}
+                stroke="#4c5fd5"
+                strokeWidth={3}
+                strokeDasharray="6 4"
+                opacity={0.7}
+              />
+            )
+          }
+          return null
+        })}
+      </svg>
+      <Pins
+        ratio={ratio}
+        selected={f.selected}
+        select={f.select}
+        pins={f.rows.map(({ id, frame, setup }) => {
+          const loc = formatLocation(frame.location, language)
+          const active = frame.state === "OUTBOUND" || frame.state === "FLYING"
+          const badge =
+            active && frame.level
+              ? (frame.activity === "transit" ? "→ " : "") +
+                (language === "es" ? "N" : "L") +
+                frame.level
+              : active && loc
+                ? (frame.activity === "transit" ? "→ " : "") + loc
+                : undefined
+          const color =
+            active && frame.level
+              ? levelPalette(frame.level).accent
+              : active && setup.task === "gate_verification"
+                ? frame.location?.startsWith("OUT")
+                  ? "#d96b1f"
+                  : "#088f7b"
+                : active && setup.task === "aisle_patrol"
+                  ? "#4c5fd5"
+                  : undefined
+          const stateLabel = !setup.enabled
+            ? t.disabled
+            : frame.state === "FLYING" && frame.activity && frame.activity in t
+              ? t[frame.activity as keyof typeof t]
+              : t[frame.state]
+          return {
+            id,
+            position: frame.position,
+            title: [t[setup.task], stateLabel, loc].filter(Boolean).join(" · "),
+            badge,
+            color,
+          }
+        })}
+      />
+    </>
   )
 }
 export function Pins({

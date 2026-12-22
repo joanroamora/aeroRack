@@ -1,9 +1,18 @@
 import { BatteryCharging, Drone, ExternalLink, Play, RotateCcw } from "lucide-react"
 import { display, fromMetric, toMetric, type Unit, type Language } from "../model"
-import { elapsed, type Fleet, type Hardware, type Settings } from "./model"
+import { levelPalette } from "../rendering/levels"
+import {
+  elapsed,
+  formatLocation,
+  type Fleet,
+  type Hardware,
+  type Settings,
+  type TaskType,
+} from "./model"
 import { fleetText } from "./text"
 
 type Props = { fleet: Fleet; language: Language; unit: Unit }
+const tasks: TaskType[] = ["rack_inspection", "gate_verification", "aisle_patrol"]
 const limits = {
   initial_pct: [0, 100, "%"],
   reserve_pct: [0, 95, "%"],
@@ -14,6 +23,17 @@ const limits = {
   energy_wh: [1, 5000, "Wh"],
   price_usd: [0, 10000000, "USD"],
 } as const
+
+function activityLabel(
+  t: (typeof fleetText)["es"],
+  state: Fleet["rows"][number]["frame"]["state"],
+  activity: string | undefined,
+  enabled: boolean,
+) {
+  if (!enabled) return t.disabled
+  if (state === "FLYING" && activity && activity in t) return t[activity as keyof typeof t]
+  return t[state]
+}
 
 function Published({
   model: m,
@@ -60,7 +80,7 @@ function Published({
     </details>
   )
 }
-function Editor({ fleet: f, unit, language }: Props) {
+function Editor({ fleet: f, unit, language, gates }: Props & { gates: number }) {
   const t = fleetText[language]
   const { setup, model, result, id } = f.rows[f.selected]
   const p = setup.profile
@@ -110,6 +130,9 @@ function Editor({ fleet: f, unit, language }: Props) {
   return (
     <div className="fleetEditor">
       {result?.reason && <p className="flightWarning">{t[result.reason]}</p>}
+      {setup.task === "gate_verification" && gates === 0 && !result?.reason && (
+        <p className="flightWarning">{t.no_gates}</p>
+      )}
       {result && (
         <div className="totals">
           <h3>
@@ -121,6 +144,8 @@ function Editor({ fleet: f, unit, language }: Props) {
               [t.wait, elapsed(result.wait_s)],
               [t.recharge, elapsed(result.charge_s)],
               [t.energy, Number(result.consumed_wh.toFixed(2)) + " Wh"],
+              [t.stops, result.stops + " / " + result.assigned],
+              [t.task, t[result.task]],
             ].map(([k, v]) => (
               <div key={k}>
                 <dt>{k}</dt>
@@ -143,6 +168,20 @@ function Editor({ fleet: f, unit, language }: Props) {
           {f.models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.maker} · {m.model}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="stockField">
+        {t.task}
+        <select
+          value={setup.task}
+          aria-label={t.task}
+          onChange={(e) => f.edit({ task: e.target.value as TaskType })}
+        >
+          {tasks.map((task) => (
+            <option key={task} value={task}>
+              {t[task]}
             </option>
           ))}
         </select>
@@ -198,7 +237,8 @@ export function FleetPanel({
   pending,
   close,
   ports,
-}: Props & { pending: boolean; close: () => void; ports: number }) {
+  gates,
+}: Props & { pending: boolean; close: () => void; ports: number; gates: number }) {
   const t = fleetText[language]
   return (
     <form
@@ -242,37 +282,43 @@ export function FleetPanel({
             <>
               <p>{ports ? t.description : t.no_station}</p>
               <div className="droneList">
-                {f.rows.map(({ id, setup, model, station, frame }, i) => (
-                  <button
-                    key={id}
-                    type="button"
-                    data-unit={id}
-                    aria-pressed={i === f.selected}
-                    onClick={() => f.select(i)}
-                  >
-                    <b>{id}</b>
-                    <span>
-                      {model.model}
-                      <small>
-                        {station && station + " · "}
-                        {setup.enabled ? t[frame.state] : t.disabled}
-                      </small>
-                    </span>
-                    <span className="batteryReadout">
-                      {Math.round(frame.pct)}%
-                      <meter
-                        min="0"
-                        max="100"
-                        low={setup.profile.reserve_pct}
-                        optimum={100}
-                        value={frame.pct}
-                      />
-                    </span>
-                  </button>
-                ))}
+                {f.rows.map(({ id, setup, model, station, frame }, i) => {
+                  const loc = formatLocation(frame.location, language)
+                  const status = activityLabel(t, frame.state, frame.activity, setup.enabled)
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      data-unit={id}
+                      aria-pressed={i === f.selected}
+                      onClick={() => f.select(i)}
+                    >
+                      <b>{id}</b>
+                      <span>
+                        {model.model}
+                        <small>
+                          {t[setup.task]}
+                          {" · "}
+                          {status}
+                          {loc && loc !== station ? " · " + loc : station ? " · " + station : ""}
+                        </small>
+                      </span>
+                      <span className="batteryReadout">
+                        {Math.round(frame.pct)}%
+                        <meter
+                          min="0"
+                          max="100"
+                          low={setup.profile.reserve_pct}
+                          optimum={100}
+                          value={frame.pct}
+                        />
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
               <fieldset disabled={f.busy}>
-                <Editor fleet={f} unit={unit} language={language} />
+                <Editor fleet={f} unit={unit} language={language} gates={gates} />
               </fieldset>
             </>
           )}
@@ -295,11 +341,25 @@ export function Status({ fleet: f, unit, language, ports }: Props & { ports: num
   if (!row) return null
   const t = fleetText[language]
   const { id, frame, setup } = row
+  const loc = formatLocation(frame.location, language)
+  const label = activityLabel(t, frame.state, frame.activity, setup.enabled)
   return (
     <div className="flightStatus">
       <Drone size={18} />
       <b>{id}</b>
       <strong>{setup.enabled ? t[frame.state] : t.disabled}</strong>
+      {setup.enabled && frame.state === "FLYING" && label !== t.FLYING && (
+        <span className="taskActivity">{label}</span>
+      )}
+      {frame.level && (
+        <span
+          className="flightLevel"
+          style={{ background: levelPalette(frame.level).accent }}
+        >
+          {(language === "es" ? "N" : "L") + frame.level}
+        </span>
+      )}
+      {loc && <code className="taskLoc">{loc}</code>}
       <span>{Math.round(frame.pct)}%</span>
       {frame.position && (
         <span>
