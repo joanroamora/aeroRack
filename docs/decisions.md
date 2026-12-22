@@ -20,6 +20,7 @@ The local MVP includes the bilingual planner, inventory, fleet, mission simulato
 | 014 • Observation boundary | Only the sensor adapter consumes physical state for inspection. Use separate seeded errors per location and attempt. Evaluate quality after comparison with the WMS. |
 | 015 • Review and replay | Keep stateless REST and SimPy. A local event cursor supports all execution modes. Reinspection adds a real simulated flight to the trace. Approved WMS batches replay between movements. |
 | 016 • Economic scope | Separate customer savings from provider margin. Require scenario prices to estimate ROI. Express costs in USD in both languages and expose all rates. |
+| 017 • Inspection assignments and visibility | Balance reachable slot counts across enabled drones and keep contiguous runs where possible. Retain exclusive aisle reservations across all levels. Use a distinct approach point for each rack face and column, with a centerline maneuver for altitude changes. Distinguish the destination level in transit from the level of a completed reading. |
 
 ## Technical assumptions
 

@@ -1,6 +1,6 @@
 """Aisle-constrained mission routing. The scheduler receives no inventory."""
 
-from collections import defaultdict, deque
+from collections import Counter, deque
 from dataclasses import dataclass
 
 from backend.application.fleet import DroneSetup, Fleet
@@ -17,6 +17,7 @@ PROCESS_S = 1.0
 class Target:
     location: str
     aisle: int
+    level: int
     position: Point3D
     entry: Point3D
     order: tuple
@@ -71,12 +72,15 @@ class MissionPlanner(Fleet):
         self.reservations = Reservations()
         self.events: list[dict] = []
         self.bases = {d.id: d.position for d in self.active}
+        self.visits = Counter()
         self.targets = {}
         c = plan.config
         _, length = c.axes(c.width, c.depth)
         for rack in plan.racks:
             aisle = plan.aisles[rack.aisle - 1]
             cross, _ = c.axes(aisle.x + aisle.w / 2, aisle.y + aisle.h / 2)
+            # Scan each rack face from its own lane, one quarter of the aisle from the edge.
+            cross += rack.side * c.aisle_width / 4
             for level in rack.levels:
                 for loc in level.locations:
                     _, along = c.axes(loc.x, loc.y)
@@ -86,9 +90,10 @@ class MissionPlanner(Fleet):
                     self.targets[loc.id] = Target(
                         loc.id,
                         rack.aisle,
+                        level.number,
                         pos,
                         entry,
-                        (rack.aisle, level.number, -along if level.number % 2 else along, loc.id),
+                        (rack.aisle, level.number, rack.side, along * rack.side, loc.id),
                     )
 
     def approach(self, drone: Drone, t: Target):
@@ -118,37 +123,63 @@ class MissionPlanner(Fleet):
             drone, self.approach(drone, target)[::-1], State.RETURNING, target.location
         )
 
-    def assign(self, locations):
-        jobs = {d.id: deque() for d in self.active}
+    def candidates(self, t: Target) -> dict[str, float]:
+        """Return the individual round-trip costs. Prefer immediate range over a recharge."""
+        c = self.plan.config
+        v, along = c.axes(*t.position[:2])
+        reachable, ready = {}, {}
+        for d in self.active:
+            u, base = c.axes(*self.bases[d.id][:2])
+            horizontal = abs(u - v) + base - along
+            one_way = horizontal / d.profile.speed_m_s + t.position[2] / d.profile.climb_m_s
+            seconds = 2 * one_way + SCAN_S + PROCESS_S
+            if seconds <= d.available_seconds() + 1e-8:
+                ready[d.id] = seconds
+            if seconds <= d.profile.endurance_min * 60 * (1 - d.profile.reserve_pct / 100) + 1e-8:
+                reachable[d.id] = seconds
+        if not reachable:
+            raise StockError("insufficient_range", t.location)
+        return ready or reachable
+
+    def assign(self, locations: list[str]) -> dict[str, deque[Target]]:
+        jobs = {d.id: [] for d in self.active}
         if (
             not locations
             or len(set(locations)) != len(locations)
             or any(k not in self.targets for k in locations)
         ):
             raise StockError("targets")
-        grouped = defaultdict(list)
-        for t in sorted((self.targets[k] for k in locations), key=lambda t: t.order):
-            grouped[t.aisle].append(t)
-        for group in grouped.values():
-            owner = None
-            for t in group:
-                candidates = []
-                for d in self.active:
-                    seconds = (
-                        2 * sum(leg.seconds for leg in self.return_legs(d, t)) + SCAN_S + PROCESS_S
-                    )
-                    if (
-                        seconds
-                        <= d.profile.endurance_min * 60 * (1 - d.profile.reserve_pct / 100) + 1e-8
-                    ):
-                        candidates.append(d)
-                if not candidates:
-                    raise StockError("insufficient_range", t.location)
-                # Prefer continuing the same aisle. Balance new aisles across eligible units.
-                if owner not in candidates:
-                    owner = min(candidates, key=lambda d: (len(jobs[d.id]), d.id))
-                jobs[owner.id].append(t)
-        return jobs
+        choices = {k: self.candidates(self.targets[k]) for k in locations}
+        eligible = set().union(*choices.values())
+        share, extras = divmod(len(locations), len(eligible))
+        # Place constrained targets first, then keep contiguous runs up to the fair share.
+        order = sorted(locations, key=lambda k: (len(choices[k]), self.targets[k].order))
+        owner = None
+        for key in order:
+            t = self.targets[key]
+            options = choices[key]
+            limit = share + (extras > 0)
+            if (
+                owner not in options
+                or len(jobs[owner]) >= limit
+                or jobs[owner][-1].aisle != t.aisle
+            ):
+                owner = min(options, key=lambda i: (len(jobs[i]), self.visits[i], options[i], i))
+            if len(jobs[owner]) == share and extras:
+                extras -= 1
+            jobs[owner].append(t)
+        return {key: deque(sorted(tasks, key=lambda t: t.order)) for key, tasks in jobs.items()}
+
+    def between(self, a: Target, b: Target):
+        if a.level == b.level:
+            return [a.position, b.position]
+        # Pull away from the rack to change height, then approach the next face.
+        aisle = self.plan.aisles[a.aisle - 1]
+        c = self.plan.config
+        center, _ = c.axes(aisle.x + aisle.w / 2, aisle.y + aisle.h / 2)
+        _, along = c.axes(*a.position[:2])
+        middle = c.axes(center, along)
+        return [a.position, (*middle, a.position[2]), (*middle, b.position[2]), b.position]
 
     def sortie(self, drone, pending):
         legs = []
@@ -158,11 +189,7 @@ class MissionPlanner(Fleet):
         for t in pending:
             if previous and t.aisle != previous.aisle:
                 break
-            path = (
-                self.approach(drone, t)
-                if not previous
-                else [previous.position, (*previous.position[:2], t.position[2]), t.position]
-            )
+            path = self.approach(drone, t) if not previous else self.between(previous, t)
             approach = self.travel(drone, path, State.NAVIGATING, t.location)
             home = self.return_legs(drone, t)
             cost = sum(leg.seconds for leg in approach) + SCAN_S + PROCESS_S
@@ -204,6 +231,9 @@ class MissionPlanner(Fleet):
                 pct=frame.pct,
                 position=frame.position,
                 location=location,
+                target_level=self.targets[location].level
+                if location and state != State.RETURNING
+                else None,
             )
         )
 
@@ -241,6 +271,7 @@ class MissionPlanner(Fleet):
                 d.fly(leg.end, leg.seconds)
                 if leg.state == State.PROCESSING:
                     pending.popleft()
+                    self.visits[d.id] += 1
             self.emit(d, State.IDLE)
 
     def run(self, locations):

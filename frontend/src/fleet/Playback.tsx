@@ -112,7 +112,7 @@ export function Pins({
   selected: focus,
   select,
 }: {
-  pins: { id: string; position: number[] | null; title: string }[]
+  pins: { id: string; position: number[] | null; title: string; badge?: string; color?: string }[]
   ratio: number
   selected: number
   select: (i: number) => void
@@ -129,7 +129,7 @@ export function Pins({
   return [...groups.values()].map((group) => {
     const selected = group.includes(focus)
     const i = selected ? focus : group[0]
-    const { position, id, title } = pins[i]
+    const { position, id, title, badge, color } = pins[i]
     const [x, y] = position!
     return (
       <button
@@ -174,8 +174,9 @@ export function Pins({
           <path fill="currentColor" d="M9 5h4v1h1v7H8V6h1z" />
           <path fill="white" d="M10 3h2v2h-2zM9 7h4v2H9z" />
         </svg>
-        <span>
+        <span style={color ? { background: color } : undefined}>
           {id}
+          {badge && " · " + badge}
           {group.length > 1 ? " +" + (group.length - 1) : ""}
         </span>
       </button>

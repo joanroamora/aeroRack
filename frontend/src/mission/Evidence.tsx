@@ -5,6 +5,7 @@ import { fromMetric, type Language, type Unit } from "../model"
 import { elapsed } from "../fleet/model"
 import type { Observation } from "./model"
 import { copy } from "./text"
+import { Level } from "./Level"
 
 export function describe(item: Item | null, empty: string) {
   return item ? item.id + " · " + item.sku + " × " + item.packs : empty
@@ -35,10 +36,8 @@ export function Evidence({
     <section className="capture">
       <div className="captureTitle">
         <ScanLine size={16} />
-        {t.evidence}
-        <small>
-          {row.drone} · {elapsed(row.at_s)}
-        </small>
+        {t.recentCapture}
+        <small>{row.drone}</small>
       </div>
       <div className="camera">
         <svg viewBox="0 0 240 105" shapeRendering="crispEdges" aria-label={t.evidence} role="img">
@@ -103,8 +102,10 @@ export function Evidence({
         {occluded && <strong>{t.unreadable}</strong>}
       </div>
       <div className={"outcome " + (finding === "match" ? "ok" : "")}>
+        <Level number={row.level} language={language} />
         {t[finding]} {row.elsewhere}
         {row.attempt > 1 && " · " + t.attempt + " " + row.attempt}
+        <time>{elapsed(row.at_s)}</time>
       </div>
       <dl>
         <dt>{t.observed}</dt>

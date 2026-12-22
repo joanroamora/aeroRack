@@ -14,6 +14,7 @@ import { copy, errorText } from "./text"
 import { Evidence } from "./Evidence"
 import type { Mission, Scope, Mode } from "./model"
 import { Report } from "./Report"
+import { Level } from "./Level"
 
 export type Common = { m: Mission; language: Language; unit: Unit }
 type Props = Common & {
@@ -207,7 +208,7 @@ export function MissionPanel(props: Props) {
   if (!m.run) return <Setup {...props} />
   const e = m.active!
   const done = m.phase === "done"
-  const selected = m.frames.find((f) => f.id === m.focused)
+  const selected = m.tracked
   const rechecks = m.run.input.rechecks.length
   const count = m.latest.size
   return (
@@ -244,9 +245,11 @@ export function MissionPanel(props: Props) {
                   {t.retry} · {rechecks}
                 </p>
               )}
-              <p>
-                {t.event} {e.seq} · {e.drone} · {t[e.before]} → {t[e.state]} {e.location}
-              </p>
+              {m.followEvent && (
+                <p>
+                  {t.event} {e.seq} · {e.drone} · {t[e.before]} → {t[e.state]} {e.location}
+                </p>
+              )}
               {m.mode === "debug" && (
                 <p>
                   {e.before_pct.toFixed(2)}% → {e.pct.toFixed(2)}% · XYZ{" "}
@@ -254,25 +257,61 @@ export function MissionPanel(props: Props) {
                 </p>
               )}
             </div>
-            <Evidence row={m.capture} language={language} unit={unit} />
+            <div className="dispatchHead">
+              <h3>{t.distribution}</h3>
+              <span>{t.visits}</span>
+            </div>
             <div className="miniFleet">
-              {m.frames.map((f) => (
-                <button
-                  key={f.id}
-                  aria-pressed={f.id === m.focused}
-                  onClick={() => m.select(m.pinned === f.id ? "" : f.id)}
-                >
-                  <b>{f.id}</b>
-                  {t[f.state]}
-                  <strong>{Math.round(f.pct)}%</strong>
-                </button>
-              ))}
+              {props.fleet.rows
+                .filter((_, i) => m.run!.input.drones[i].enabled)
+                .map(({ id }) => {
+                  const f = m.frames.find((frame) => frame.id === id)
+                  const [, rack, column] = /^([^-]+)-L\d+-(C\d+)$/.exec(f?.location ?? "") ?? []
+                  const here = f?.state === "SCANNING" || f?.state === "PROCESSING"
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      data-mission-drone={id}
+                      disabled={!f}
+                      aria-pressed={id === m.focused}
+                      aria-disabled={!f || m.followEvent}
+                      onClick={() => {
+                        if (!m.followEvent) m.select(m.pinned === id ? "" : id)
+                      }}
+                    >
+                      <b>{id}</b>
+                      <span>{f ? t[f.state] : t.idleDrone}</span>
+                      <strong>
+                        {m.progressByDrone.get(id)?.visits ?? 0} / {m.totals.get(id) ?? 0}
+                      </strong>
+                      {f && (
+                        <div className="unitTask">
+                          {f.target_level && (
+                            <>
+                              <Level
+                                number={f.target_level}
+                                language={language}
+                                destination={!here}
+                              />
+                              <code>
+                                {rack} · {column}
+                              </code>
+                            </>
+                          )}
+                          <small>{Math.round(f.pct)}%</small>
+                        </div>
+                      )}
+                    </button>
+                  )
+                })}
             </div>
             {m.pinned && (
               <button className="secondary" onClick={() => m.select("")}>
                 {t.follow}
               </button>
             )}
+            <Evidence row={m.capture} language={language} unit={unit} />
             {selected && (
               <p>
                 {selected.id} · XYZ {selected.position.map((n) => display(n, unit)).join(" / ")}{" "}

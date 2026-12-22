@@ -116,13 +116,76 @@ header .sectionTabs {
   background: #f3f7ff;
   border-color: #b1c7fa;
 }
+.dispatchHead,
+.unitTask,
+.trackingState {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.dispatchHead {
+  justify-content: space-between;
+  margin-bottom: -7px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.dispatchHead h3 {
+  color: #20334e;
+}
+.miniFleet button {
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  font-size: 11px;
+  padding: 7px 10px;
+}
+.miniFleet button[aria-disabled="true"] {
+  cursor: default;
+}
+.miniFleet button:focus-visible {
+  outline-offset: -2px;
+}
+.miniFleet button b {
+  font-size: 12px;
+}
+.miniFleet button[aria-pressed="true"] b {
+  color: var(--blue);
+}
+.unitTask {
+  width: 100%;
+  min-height: 18px;
+}
+.unitTask small,
+.outcome time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+.flightLevel {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 6px;
+  line-height: 15px;
+  border-radius: 4px;
+  color: white;
+  white-space: nowrap;
+}
+.trackingState {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.missionMap .dronePin span {
+  box-shadow: 0 0 0 1px #ffffffc9;
+}
 .unitList small,
 .miniFleet strong,
 .journal span,
 .missionSettings input,
 .captureTitle small,
 .progressBox b,
-.missionStrip span,
+.missionStrip > span,
 .reviewHead select,
 .reportTitle h2 {
   margin-left: auto;
@@ -243,6 +306,10 @@ header .sectionTabs {
   margin-top: 8px;
 }
 .outcome {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
   font-size: 12px;
   margin: 8px 0;
   font-weight: 650;
@@ -304,7 +371,7 @@ header .sectionTabs {
   font-variant-numeric: tabular-nums;
   gap: 11px;
 }
-.missionStrip span {
+.missionStrip > span {
   margin-right: auto;
   color: #4a6484;
 }
@@ -506,7 +573,7 @@ header .sectionTabs {
     font-size: 11px;
     padding: 7px;
   }
-  .missionStrip span {
+  .missionStrip > span {
     order: -1;
     width: 100%;
     text-align: center;

@@ -33,12 +33,18 @@ def metrics(planner, latest, truth, costs):
     # An exact read requires the expected physical identity, SKU and count, even for empty slots.
     exact = sum(r["exact"] for r in latest.values())
     drones = []
+    assignments = Counter()
+    for event in planner.events:
+        if event["state"] == State.PROCESSING and event["reading"] < n:
+            assignments[event["drone"]] += 1
     for d in planner.active:
         drones.append(
             dict(
                 id=d.id,
                 model_id=d.model_id,
                 station=d.station.id,
+                visits=planner.visits[d.id],
+                assigned=assignments[d.id],
                 flight_s=d.flight_s,
                 charge_s=d.charge_s,
                 wait_s=d.wait_s,
@@ -121,6 +127,7 @@ def inspect(plan, ledger, units, locations, rechecks, seed, sensor, costs):
         event["reading"] = len(readings)
         result = dict(
             location=key,
+            level=event["target_level"],
             drone=event["drone"],
             seq=event["seq"],
             at_s=event["at_s"],

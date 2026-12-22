@@ -91,10 +91,9 @@ function App() {
   const missionTitle = copy(language).title
   useEffect(() => {
     if (!inspecting) return
-    const match = /-L(\d+)-/.exec(mission.location ?? "")
-    if (match) setLevel(Number(match[1]))
+    if (mission.followLevel) setLevel(mission.followLevel)
     if (mission.phase === "review") open(true)
-  }, [inspecting, mission.location, mission.phase])
+  }, [inspecting, mission.followLevel, mission.focused, mission.phase])
   const fleetTitle = fleetText[language].title
   function choose(id: string) {
     select(id)

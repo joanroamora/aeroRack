@@ -8,6 +8,7 @@ export type Scope = "all" | "level" | "rack" | "custom"
 export type Finding = Difference | "displaced" | "match" | "unreadable"
 export type Observation = {
   location: string
+  level: number
   drone: string
   seq: number
   attempt: number
@@ -43,6 +44,7 @@ export type Step = {
   before_pct: number
   pct: number
   location: string
+  target_level: number | null
   position: number[]
   reading?: number
 }
@@ -77,6 +79,8 @@ type Totals = {
   payback_months: number | null
   drones: {
     id: string
+    visits: number
+    assigned: number
     model_id: string
     station: string
     flight_s: number
@@ -207,8 +211,21 @@ export function useMission(
   )
   const latest = useMemo(() => new Map(observations.map((r) => [r.location, r])), [observations])
   const last = observations.at(-1)
+  const totals = useMemo(
+    () =>
+      new Map(
+        [...paths].map(([id, path]) => [id, path.filter((e) => e.state === "SCANNING").length]),
+      ),
+    [paths],
+  )
+  const progressByDrone = useMemo(() => {
+    const progress = new Map<string, { visits: number; last: Observation }>()
+    for (const o of observations) {
+      progress.set(o.drone, { visits: (progress.get(o.drone)?.visits ?? 0) + 1, last: o })
+    }
+    return progress
+  }, [observations])
   const pinned = phase !== "review" && mode !== "debug" ? focus : ""
-  const focused = pinned || active?.drone
   const frames = [...paths.entries()].map(([id, path]) => {
     let low = 0,
       high = path.length
@@ -220,7 +237,7 @@ export function useMission(
     const index = low - 1
     const a = path[Math.max(index, 0)],
       b = path[index + 1]
-    if (index < 0) return { ...a, id, state: "IDLE" as const }
+    if (index < 0) return { ...a, id, state: "IDLE" as const, location: "", target_level: null }
     const progress =
       b && b.at_s > a.at_s ? Math.min(1, Math.max(0, (time - a.at_s) / (b.at_s - a.at_s))) : 0
     return {
@@ -230,6 +247,14 @@ export function useMission(
       pct: b ? a.pct + (b.pct - a.pct) * progress : a.pct,
     }
   })
+  // Follow one active flight without jumping floors on every interleaved event.
+  const inspecting = frames.filter((f) =>
+    ["NAVIGATING", "SCANNING", "PROCESSING"].includes(f.state),
+  )
+  const followEvent = phase === "review" || mode === "debug"
+  const focused = pinned || (followEvent ? active?.drone : (inspecting[0]?.id ?? active?.drone))
+  const tracked = frames.find((f) => f.id === focused)
+  const working = inspecting.find((f) => f.id === focused)
   useEffect(() => {
     if (!run || phase !== "running") return
     let now = performance.now()
@@ -401,10 +426,13 @@ export function useMission(
     last,
     frames,
     focused,
-    location: pinned ? frames.find((f) => f.id === pinned)?.location : active?.location,
-    capture: pinned
-      ? [...latest.values()].filter((o) => o.drone === pinned).sort((a, b) => b.seq - a.seq)[0]
-      : last,
+    tracked,
+    inspecting,
+    totals,
+    progressByDrone,
+    followEvent,
+    followLevel: working?.target_level,
+    capture: followEvent || !focused ? last : progressByDrone.get(focused)?.last,
     pinned,
     select,
     paths,

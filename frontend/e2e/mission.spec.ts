@@ -129,6 +129,62 @@ test("narrow mission playback and report remain usable", async ({ page }) => {
   await button(page, "Cerrar reporte").click()
   await expect(page.locator(".missionStrip")).toContainText("240/240")
 })
+test("the drone moves between opposite faces and follows a selected upper level", async ({
+  page,
+}) => {
+  await example(page)
+  await page.getByLabel("Modo de ejecución").selectOption("review")
+  await page.locator(".unitList input").last().uncheck()
+  const cell = async (id: string) => {
+    const rack = button(page, "Rack " + id)
+    const box = (await rack.boundingBox())!
+    await rack.click({ position: { x: box.width / 2, y: box.height * 0.45 } })
+  }
+  await cell("R01")
+  await cell("R02")
+  await button(page, "Nivel 3").click()
+  await cell("R02")
+  await button(page, "Iniciar misión").click()
+  await page.getByLabel("Velocidad del reloj").selectOption("30")
+  const pin = page.locator('[data-drone="D01"]')
+  const drone = page.locator('[data-mission-drone="D01"]')
+  const validate = button(page, "Validar y continuar")
+  for (const [i, key] of ["R01-L01-C05", "R02-L01-C05", "R02-L03-C05"].entries()) {
+    const level = i === 2 ? 3 : 1
+    await expect(page.locator(".camera code")).toHaveText(key, { timeout: 10000 })
+    await expect(validate).toBeVisible()
+    await expect(page.locator('[data-scan="' + key + '"]')).toHaveCount(1)
+    await expect(button(page, "Nivel " + level)).toHaveAttribute("aria-pressed", "true")
+    await expect(drone.locator(".flightLevel")).toHaveText("Nivel " + level)
+    await expect(pin).toContainText("N" + level)
+    await expect(drone.locator("strong")).toHaveText(i + 1 + " / 3")
+    const p = (await pin.boundingBox())!
+    const a = (await page.locator(".aisle").first().boundingBox())!
+    expect(p.x + p.width / 2).toBeCloseTo(a.x + a.width * (i === 0 ? 0.25 : 0.75), 0)
+    if (i === 2) {
+      await page.screenshot({ path: "../.tmp/level-review.png" })
+      await page.getByLabel("Idioma").selectOption("en")
+      await expect(drone.locator(".flightLevel")).toHaveText("Level 3")
+      await expect(pin).toContainText("L3")
+    } else await validate.click()
+  }
+})
+test("one rack splits into two non-overlapping sets and reports the assignment", async ({
+  page,
+}) => {
+  await example(page)
+  await page.getByLabel("Posiciones a inspeccionar").selectOption("rack")
+  await button(page, "Iniciar misión").click()
+  await expect(page.locator(".miniFleet strong")).toHaveText(["0 / 15", "0 / 15"])
+  await button(page, "Ir al final").click()
+  await expect(page.locator(".miniFleet strong")).toHaveText(["15 / 15", "15 / 15"])
+  await button(page, "Ver reporte").click()
+  const data = JSON.parse(await download(page, "JSON"))
+  expect(data.result.report.drones.map((d: { assigned: number }) => d.assigned)).toEqual([15, 15])
+  expect(new Set(data.result.observations.map((o: { location: string }) => o.location)).size).toBe(
+    30,
+  )
+})
 test("rack scope uses the assigned drone price and custom rate for ROI", async ({ page }) => {
   await button(page, "Flota").click()
   await page.getByLabel("Precio opcional").fill("750")

@@ -58,11 +58,11 @@ The install command reads requirements.lock and frontend/package-lock.json. Use 
 
 1. Open **Missions → Generate example** to start with a seeded inventory or use an existing scenario. The default runs two simulated commercial models across the three levels. Narrow the scope to one level, one rack or selected slots as needed.
 2. Choose **Automatic**, **Human review** or **Debug**. Adjust the simulated sensor and cost assumptions. Choose **Start mission**. Use 5× for visible travel, 30× for an overview or jump to the end in automatic mode.
-3. Follow a drone and inspect the capture, decoded barcode, volume estimate, confidence and comparison with the frozen WMS. Human review asks for validation or a repeat visit. Debug advances a single event at a time.
+3. Select a drone in automatic mode to follow its level, rack, column and completed visits. The arrow marks its destination. A yellow line connects the drone to the slot during scanning and processing. Inspect the capture, decoded barcode, volume estimate, confidence and comparison with the frozen WMS. Human review asks for validation or a repeat visit. Debug advances a single event at a time.
 4. Open the report. Check unreadable positions and request repeat visits. Verify discrepancies before selecting and confirming any WMS adjustment. Export CSV for observations and JSON for the full trace.
 5. Compare the customer fee with manual cost. Set purchase prices for all assigned drones in Fleet before running if you want investment and break-even estimates. Read the [mission and economics contract](docs/missions.md) for the formulas and limitations.
 
-![Simulated inspection and evidence](docs/mission.png)
+![Two drones inspecting different levels during the same simulated mission](docs/mission-pair.png)
 
 ## Verification
 

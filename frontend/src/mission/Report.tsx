@@ -56,6 +56,7 @@ export function Report({ m, unit, language }: Common) {
         o.at_s,
         o.drone,
         o.location,
+        o.level,
         o.attempt,
         o.finding,
         o.elsewhere,
@@ -75,7 +76,7 @@ export function Report({ m, unit, language }: Common) {
     )
     save(
       [
-        "event,time_s,drone,location,attempt,finding,registered_at,wms_pallet,wms_sku,wms_packs,observed_pallet,barcode,observed_sku,observed_packs,confidence,volume_m3,margin_pct,posted,simulated",
+        "event,time_s,drone,location,level,attempt,finding,registered_at,wms_pallet,wms_sku,wms_packs,observed_pallet,barcode,observed_sku,observed_packs,confidence,volume_m3,margin_pct,posted,simulated",
         ...data,
       ].join("\r\n"),
       "aerorack-observations.csv",
@@ -174,6 +175,8 @@ export function Report({ m, unit, language }: Common) {
               <tr>
                 {[
                   language === "es" ? "Dron" : "Drone",
+                  t.assigned,
+                  t.visits,
                   t.flight,
                   t.recharge,
                   t.wait,
@@ -190,6 +193,8 @@ export function Report({ m, unit, language }: Common) {
                   <td>
                     {d.id} · {d.model_id} · {d.station}
                   </td>
+                  <td>{d.assigned}</td>
+                  <td>{d.visits}</td>
                   <td>{elapsed(d.flight_s)}</td>
                   <td>{elapsed(d.charge_s)}</td>
                   <td>{elapsed(d.wait_s)}</td>

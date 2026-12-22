@@ -61,3 +61,51 @@ def test_infeasible_drone_stays_grounded_and_bad_targets_fail():
         planner(chargers=0)
     with pytest.raises(StockError, match="no_drone"):
         planner((replace(UNIT, enabled=False),))
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_face_approach_and_vertical_repositioning(orientation):
+    sim = planner((UNIT,), depth=30, orientation=orientation)
+    keys = ["R01-L01-C01", "R02-L01-C01", "R01-L03-C01", "R02-L03-C01"]
+    events = sim.run(keys)
+    scans = [e for e in events if e["state"] == "SCANNING"]
+    assert len({e["position"] for e in scans}) == len(keys)
+    c = sim.plan.config
+    aisle = sim.plan.aisles[0]
+    edge = c.axes(aisle.x, aisle.y)[0]
+    for scan in scans:
+        target = sim.targets[scan["location"]]
+        assert scan["target_level"] == target.level
+        cross, along = c.axes(*scan["position"][:2])
+        assert edge < cross < edge + c.aisle_width
+        assert (cross < edge + c.aisle_width / 2) == scan["location"].startswith("R01")
+        assert scan["position"][2] == pytest.approx((target.level - 0.5) * c.level_pitch)
+        start = events[scan["seq"] - 2]
+        assert start["state"] == "NAVIGATING" and start["location"] == scan["location"]
+        assert start["at_s"] < scan["at_s"] and start["position"][:2] != scan["position"][:2]
+        cost = sum(leg.seconds for leg in sim.return_legs(sim.active[0], target)) * 2 + 3
+        assert sim.candidates(target)["D01"] == pytest.approx(cost)
+
+
+@pytest.mark.parametrize("num_drones,count", [(1, 30), (2, 30), (3, 10), (4, 2), (7, 17)])
+def test_split_one_rack_and_serialize_shared_aisle(num_drones, count):
+    sim = planner((UNIT,) * num_drones)
+    requested = [k for k in sim.targets if k.startswith("R01-")][:count]
+    jobs = sim.assign(requested)
+    assert jobs == sim.assign(list(reversed(requested)))
+    sizes = list(map(len, jobs.values()))
+    assert max(sizes) - min(sizes) <= 1
+    result = sim.run(requested)
+    assert sorted(e["location"] for e in result if e["state"] == "SCANNING") == sorted(requested)
+    flights = sorted((r["start"], r["end"]) for r in sim.reservations.intervals if r["zone"] == 1)
+    assert len(flights) == min(count, num_drones)
+    assert all(a[1] <= b[0] for a, b in zip(flights, flights[1:], strict=False))
+
+
+def test_available_charge_and_previous_assignments_matter_on_repeat_visits():
+    sim = planner((replace(UNIT, initial_pct=12), UNIT, UNIT, replace(UNIT, enabled=False)))
+    slot = "R01-L01-C01"
+    sim.run([slot])
+    sim.run([slot])
+    assert sim.visits == {"D02": 1, "D03": 1}
+    assert sim.active[0].flight_s == 0

@@ -7,7 +7,9 @@ import {
   FileChartColumn,
   RotateCcw,
 } from "lucide-react"
-import type { Plan, Language } from "../model"
+import { strings, type Plan, type Language } from "../model"
+import { levelPalette } from "../rendering/levels"
+import { Level } from "./Level"
 import { Pins } from "../fleet/Playback"
 import { elapsed } from "../fleet/model"
 import type { Mission } from "./model"
@@ -29,7 +31,7 @@ export function MissionMap({
   const t = copy(language)
   const route = m.paths.get(m.focused ?? "")
   const horizontal = plan.config.orientation === "horizontal"
-  const current = m.location
+  const active = new Map(m.inspecting.map((f) => [f.location, f]))
   return (
     <>
       <svg
@@ -38,9 +40,22 @@ export function MissionMap({
         height={ratio * plan.config.depth}
       >
         {route && (
-          <polyline
-            points={route.map((p) => p.position[0] * ratio + "," + p.position[1] * ratio).join(" ")}
-            stroke="#245ce4"
+          <path
+            d={route
+              .map((p, i) =>
+                p.target_level === level && p.state === "NAVIGATING" && route[i + 1]
+                  ? "M" +
+                    p.position[0] * ratio +
+                    "," +
+                    p.position[1] * ratio +
+                    "L" +
+                    route[i + 1].position[0] * ratio +
+                    "," +
+                    route[i + 1].position[1] * ratio
+                  : "",
+              )
+              .join("")}
+            stroke={levelPalette(level).accent}
             strokeWidth="2"
             strokeDasharray="4 5"
             opacity=".7"
@@ -50,7 +65,7 @@ export function MissionMap({
         {plan.racks.map((r) =>
           r.levels[level - 1].locations.map((loc) => {
             if (!m.targets.has(loc.id)) return null
-            const here = current === loc.id,
+            const here = active.get(loc.id),
               done = m.latest.has(loc.id)
             if (!here && !done && m.targets.size > 3500) return null
             const radius = Math.min(
@@ -58,15 +73,27 @@ export function MissionMap({
               ratio * Math.min(horizontal ? r.rect.h : r.rect.w, plan.config.pallet_width) * 0.22,
             )
             return (
-              <circle
-                key={loc.id}
-                cx={loc.x * ratio}
-                cy={loc.y * ratio}
-                r={here ? radius * 1.8 : radius}
-                fill={here ? "#ffcd35" : done ? "#0a9a73" : "#fff"}
-                stroke={done ? "#fff" : "#172942"}
-                strokeWidth={1.5}
-              />
+              <g key={loc.id}>
+                {here && here.state !== "NAVIGATING" && (
+                  <line
+                    data-scan={loc.id}
+                    x1={here.position[0] * ratio}
+                    y1={here.position[1] * ratio}
+                    x2={loc.x * ratio}
+                    y2={loc.y * ratio}
+                    stroke="#ffbf26"
+                    strokeWidth={4}
+                  />
+                )}
+                <circle
+                  cx={loc.x * ratio}
+                  cy={loc.y * ratio}
+                  r={here ? radius * 1.8 : radius}
+                  fill={here ? "#ffcd35" : done ? "#0a9a73" : "#fff"}
+                  stroke={done ? "#fff" : "#172942"}
+                  strokeWidth={1.5}
+                />
+              </g>
             )
           }),
         )}
@@ -75,7 +102,24 @@ export function MissionMap({
         ratio={ratio}
         selected={m.frames.findIndex((f) => f.id === m.focused)}
         select={(i) => m.select(m.frames[i].id === m.pinned ? "" : m.frames[i].id)}
-        pins={m.frames.map((f) => ({ id: f.id, position: f.position, title: t[f.state] }))}
+        pins={m.frames.map((f) => {
+          const floor = f.target_level
+          const reading = f.state === "SCANNING" || f.state === "PROCESSING"
+          const prefix = reading ? "" : "→ "
+          return {
+            id: f.id,
+            position: f.position,
+            title: [
+              t[f.state],
+              floor && prefix + strings[language].level + " " + floor,
+              floor && f.location,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            badge: floor ? prefix + (language === "es" ? "N" : "L") + floor : undefined,
+            color: floor ? levelPalette(floor).accent : undefined,
+          }
+        })}
       />
     </>
   )
@@ -101,14 +145,25 @@ export function MissionControls({
     )
   const done = m.phase === "done",
     stopped = m.phase === "stopped"
+  const f = m.tracked
   return (
     <div className="missionStrip">
       <time>{elapsed(m.time)}</time>
       <b>
         {m.latest.size}/{m.targets.size}
       </b>
-      <span>
-        {m.active?.drone} · {m.active && t[m.active.state]} {m.active?.location}
+      <span className="trackingState">
+        {f?.id} · {f && t[f.state]}{" "}
+        {f?.target_level && (
+          <>
+            <Level
+              number={f.target_level}
+              language={language}
+              destination={f.state !== "SCANNING" && f.state !== "PROCESSING"}
+            />{" "}
+            {f.location}
+          </>
+        )}
       </span>
       {m.phase === "review" ? (
         <button className="secondary" onClick={open}>

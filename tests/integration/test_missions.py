@@ -50,6 +50,8 @@ async def test_mission_replay_and_scores(client):
     assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
     for i, row in enumerate(result["observations"]):
         assert events[row["seq"] - 1]["reading"] == i and row["evidence"]["simulated"]
+        assert row["level"] == events[row["seq"] - 1]["target_level"]
+        assert f"-L{row['level']:02}-" in row["location"]
         assert row["finding"] in ("missing", "quantity", "product", "extra")
     report = result["report"]
     assert (
@@ -58,6 +60,8 @@ async def test_mission_replay_and_scores(client):
     assert report["roi_year1"] is None
     replay = (await client.post(URL, json={**BODY, "rechecks": [SLOTS[1]]})).json()
     assert replay["events"][: len(events)] == events
+    assert [d["assigned"] for d in replay["report"]["drones"]] == [4, 4]
+    assert sum(d["visits"] for d in replay["report"]["drones"]) == 9
     assert len(replay["observations"]) == 9 and replay["observations"][-1]["attempt"] == 2
     assert (
         replay["report"]["positions"] == 8 and replay["report"]["duration_s"] > report["duration_s"]
