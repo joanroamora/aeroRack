@@ -101,10 +101,54 @@ def randomize(warehouse: Warehouse, scenario: Scenario) -> StockLedger:
     return stock
 
 
-def simulate(warehouse: Warehouse, scenario: Scenario, commands: list[Movement]) -> dict:
+@dataclass(frozen=True, slots=True)
+class Adjustment:
+    after: int
+    revision: int
+    approved: bool
+    changes: dict[str, WMSRecord | None]
+
+    def apply(self, ledger: StockLedger):
+        if (
+            not self.approved
+            or not self.changes
+            or self.revision != ledger.wms.revision
+            or self.after != len(ledger.events)
+        ):
+            raise StockError("stale")
+        records = ledger.wms.slots.copy()
+        for loc, item in self.changes.items():
+            if loc not in ledger.locations:
+                raise StockError("location", loc)
+            if item is None:
+                records.pop(loc, None)
+                continue
+            if not item.id.startswith("PL-") or not item.id[3:].isdigit():
+                raise StockError("identity", loc)
+            if WMSRecord.register(ledger.pallet(int(item.id[3:]), item.sku, item.packs)) != item:
+                raise StockError("identity", loc)
+            records[loc] = item
+        if len({r.id for r in records.values()}) != len(records):
+            raise StockError("duplicate")
+        ledger.wms.slots = records
+        ledger.wms.revision += 1
+
+
+def replay(warehouse, scenario, commands, adjustments):
     ledger = randomize(warehouse, scenario)
-    for command in commands:
-        ledger.apply(command)
+    i = 0
+    for n in range(len(commands) + 1):
+        while i < len(adjustments) and adjustments[i].after == n:
+            adjustments[i].apply(ledger)
+            i += 1
+        if n < len(commands):
+            ledger.apply(commands[n])
+    if i != len(adjustments):
+        raise StockError("stale")
+    return ledger
+
+
+def snapshot(ledger, scenario, adjustments):
     return {
         "version": 1,
         "scenario": asdict(scenario),
@@ -113,4 +157,11 @@ def simulate(warehouse: Warehouse, scenario: Scenario, commands: list[Movement])
         "wms": asdict(ledger.wms),
         "differences": ledger.differences(),
         "events": [asdict(e) for e in ledger.events],
+        "adjustments": [asdict(a) for a in adjustments],
     }
+
+
+def simulate(
+    warehouse: Warehouse, scenario: Scenario, commands: list[Movement], adjustments=()
+) -> dict:
+    return snapshot(replay(warehouse, scenario, commands, adjustments), scenario, adjustments)

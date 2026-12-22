@@ -1,8 +1,8 @@
 # Delivery roadmap
 
-Working edition 0.4 • The current delivery covers phases 01–06.
+Working edition 0.5 • The local simulation MVP covers phases 01–11.
 
-H1 covers the generator and inventory flow through phase 05. H2 has started with the [phase 06 fleet trial](docs/fleet.md). See [test evidence](docs/verification.md). Phase 07 is next.
+H1 delivers the warehouse and inventory flow. H2 adds the [fleet trial](docs/fleet.md), route reservations, synthetic observations and approved WMS adjustments. H3 adds the [execution modes and economic report](docs/missions.md). See [local verification](docs/verification.md). H4 remains a separate research and pilot milestone. Simulated results do not validate real-world commercial performance.
 
 | Phase | Outcome and acceptance |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Warehouse Project
 
-AeroRack is the working title of the warehouse and inventory simulator. Phase 06 adds simulated drone battery trials to the warehouse and stock workflows. The interface is available in Spanish and English. Technical documentation is in English.
+AeroRack is the working title of the local inventory automation simulator. The MVP covers phases 01–11, from warehouse setup through drone inspection, WMS review and cost analysis. The interface is available in Spanish and English. Technical documentation is in English.
 
 ## Start on this Windows workstation
 
@@ -54,6 +54,16 @@ The install command reads requirements.lock and frontend/package-lock.json. Use 
 
 ![Battery trials for a two-drone fleet](docs/fleet.png)
 
+## Running an inventory inspection
+
+1. Open **Missions → Generate example** to start with a seeded inventory or use an existing scenario. The default runs two simulated commercial models across the three levels. Narrow the scope to one level, one rack or selected slots as needed.
+2. Choose **Automatic**, **Human review** or **Debug**. Adjust the simulated sensor and cost assumptions. Choose **Start mission**. Use 5× for visible travel, 30× for an overview or jump to the end in automatic mode.
+3. Follow a drone and inspect the capture, decoded barcode, volume estimate, confidence and comparison with the frozen WMS. Human review asks for validation or a repeat visit. Debug advances a single event at a time.
+4. Open the report. Check unreadable positions and request repeat visits. Verify discrepancies before selecting and confirming any WMS adjustment. Export CSV for observations and JSON for the full trace.
+5. Compare the customer fee with manual cost. Set purchase prices for all assigned drones in Fleet before running if you want investment and break-even estimates. Read the [mission and economics contract](docs/missions.md) for the formulas and limitations.
+
+![Simulated inspection and evidence](docs/mission.png)
+
 ## Verification
 
 Run `.\warehouse.cmd check` from the root. It checks the installed Python packages, Ruff, Pytest, ESLint, TypeScript, Vite and Playwright. Browser tests start local servers when needed or reuse an already running pair. They write screenshots and failure evidence under .tmp. The optional manual GitHub Actions workflow uses a Windows runner. This project has no automatic remote trigger.
@@ -62,4 +72,4 @@ See [verification](docs/verification.md), [domain and API](docs/domain.md), [dec
 
 ## Limits
 
-This build covers phases 01–06. The energy trial uses a fixed test path. Mission allocation, collision avoidance, inspections and real aircraft control are outside this release. The counts and floor clearances are modeling choices. They cannot establish structural safety, actual drone capacity, flight feasibility or commercial returns. The local generator supports up to 50,000 positions, constrained further by geometry. Detailed pixel slots are simplified above 3,500 slots per level. The inspector still exposes every position.
+This is a local simulation. The energy trial uses a fixed test path. Missions reserve abstract aisles and service crossings. Neither validates real flight safety, optical recognition or commercial performance. The generator supports up to 50,000 positions, constrained further by geometry. Detailed pixel slots are simplified above 3,500 slots per level. The inspector still exposes every position. Select up to 5,000 positions per mission. Export before refreshing or replacing the current scenario.

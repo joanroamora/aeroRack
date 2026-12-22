@@ -1,6 +1,6 @@
 # Architecture
 
-Working edition 0.4 • See docs/decisions.md for scope and trade-offs.
+Working edition 0.5 • See docs/decisions.md for scope and trade-offs.
 
 ## Current boundary
 
@@ -12,7 +12,7 @@ WarehouseConfig defines the envelope, pallet and slot pitch, level spacing, orie
 
 POST /inventory/simulate uses the same layout planner. The application constructs a fresh StockLedger with independent PhysicalInventory and WMSInventory records and replays a bounded sequence of commands. An SKU defines a package and its packing capacity. One physical Pallet carries one SKU. WarehouseEvent records the physical item, operator intent and WMS revision after each successful action. The UI holds the accepted command log. See [inventory contract](docs/inventory.md) for replay and validation details.
 
-Only the operator's inventory diagnostics compare physical and digital state directly. Do not pass this endpoint or difference map to a drone or reconciliation service. No observations or mission scores are fabricated in phase 05.
+Only the operator's inventory diagnostics and offline scorer compare physical and digital state directly. Do not pass this endpoint or difference map to a drone or reconciliation service. Approved adjustments replay at explicit movement boundaries and affect only the WMS revision.
 
 ## Fleet boundary
 
@@ -20,12 +20,17 @@ GET /fleet/profiles exposes immutable Hardware records with source links and sim
 
 The current trial uses OUTBOUND → FLYING → RETURNING → QUEUED → CHARGING → IDLE. A low starting charge can bypass flight. An impossible range or missing station yields BLOCKED. See [fleet contract](docs/fleet.md) for tie-breaking, reference evidence and the constant-power model.
 
+## Mission boundary
+
+POST /missions/simulate reconstructs the warehouse and inventory snapshot. FleetTrial and MissionPlanner reuse the Fleet base class, individual Drone and Battery instances, and SimPy station resources. A mission operates on a bounded list of IDs. It allocates feasible flights, reserves aisle and crossing intervals, executes virtual events, and emits a totally ordered trace. Drones enter ASSIGNED, WAITING, NAVIGATING, SCANNING, PROCESSING, RETURNING, QUEUED, CHARGING or IDLE as needed.
+
+SyntheticCamera receives the physical scene. LabelReader receives only Evidence and a catalog. Reconciliation compares decoded observations and WMS expectations. The offline evaluator calculates detection quality after reconciliation. The economics model consumes timing, energy, selected profiles and explicit assumptions. POST /missions/approve recomputes the evidence and validates the selected adjustment batch before producing a new local inventory snapshot.
+
+The browser controls the visible event cursor, drone interpolation, review decisions and debug stepping. The server independently calculates the trace. A repeat visit extends the event sequence deterministically. See [missions](docs/missions.md) for inputs, replay, output and limitations.
+
 ## Future interfaces
 
-- Extend Drone with a NavigationStrategy and a SensorAdapter for inspection missions. Extend profiles with power by state, dated price quotes and sensor limits. Mark unknown values null or explicitly estimated.
+- Evaluate interchangeable routing strategies and real sensor adapters after benchmarking. Extend profiles with power by state, dated price quotes and sensor limits. Mark unknown values null or explicitly estimated.
 - The 0.1 candidate list covers Crazyflie 2.1 Brushless, Holybro X500 V2, Holybro PX4 Vision V1.5, ModalAI Starling 2 Max and Skydio R10. Verify availability, evidence of warehouse use, SDK, indoor navigation and suitability before selecting commercial models or tiers. Corvus One is a service reference. No prices or capabilities are asserted.
-- Mission allocates InspectionTasks with priorities and results. Drone state transitions are IDLE → ASSIGNED → NAVIGATING → SCANNING → PROCESSING → NAVIGATING or RETURNING → CHARGING → IDLE, plus PAUSED and FAILED. Reserve calculations must include a feasible return. Use an aisle graph, deterministic route selection and resource reservations for shared space and chargers.
-- SensorAdapter produces synthetic Observation and Evidence with capture time, confidence, source and error. Simulate occlusion, unreadable codes and missed detections. ReconciliationService compares observations with WMS state at capture time. Distinguish review of a reading from permission to post an adjustment. Only the offline evaluator can use physical state to score errors.
-- SimulationEngine and ExecutionController will use SimPy, independent seeded random streams, stable event tie-breaking and virtual timestamps. Auto runs continuously, human mode waits for a review or reinspection, debug freezes the scenario and consumes one event per Next. Log before/after state, scenario, mission, drone, sequence and virtual time. Pause and speed apply across modes. Stop ends execution. Reset rebuilds the initial scenario using the recorded configuration and seed.
-- Candidate REST operations include creating simulations, randomizing stock, assigning missions, controlling execution, reading state/results and reviewing discrepancies. Idempotent commands and ordered WebSocket events will support reconnection. MetricsCollector and CostModel consume the event log with explicit assumptions.
+- Consider ordered WebSocket events and idempotent commands if live shared sessions or reconnection become a requirement.
 - Validate SQLite before introducing persistence. Consider PostgreSQL only with measured concurrency needs. Keep WMS, navigation, sensors, rendering and physical hardware replaceable. Validate determinism, inventory conservation, energy, conflicts and reconciliation before research or physical trials.

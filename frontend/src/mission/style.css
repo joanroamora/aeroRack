@@ -1,0 +1,558 @@
+.retryPending {
+  display: flex;
+  margin-top: 9px;
+}
+header .sectionTabs {
+  margin-left: clamp(0px, calc(27vw - 326px), 175px);
+  gap: clamp(4px, 1vw, 16px);
+}
+.missionPane {
+  font-variant-numeric: tabular-nums;
+}
+.missionBody {
+  display: grid;
+  gap: 15px;
+  padding: 18px var(--p) 22px;
+  min-width: 0;
+}
+.missionBody > * {
+  min-width: 0;
+}
+.missionPane h3,
+.reportBody h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: -0.2px;
+}
+.missionPane p,
+.reportBody p,
+.missionWarning {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.missionPane h3 + p {
+  margin-top: 5px;
+}
+.missionNote,
+.targetCount,
+.progressBox,
+.missionPane .missionWarning,
+.reportBody .missionWarning {
+  background: #edf4ff;
+  color: #244e9b;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.missionNote p {
+  margin-top: 4px;
+}
+.missionPane .missionWarning,
+.reportBody .missionWarning {
+  color: #91460f;
+  background: #fff2df;
+  margin-bottom: 8px;
+}
+.targetCount,
+.captureTitle,
+.miniFleet button,
+.missionStrip,
+.unitList label,
+.reviewHead,
+.reportTitle,
+.pageRow,
+.approveBox label,
+.progressBox > div,
+.journal > div,
+.missionSettings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.targetCount {
+  font-weight: 560;
+  padding: 9px 12px;
+}
+.targetCount strong {
+  font-size: 16px;
+}
+.missionPane select {
+  width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+}
+.chosenTargets,
+.miniFleet,
+.unitList {
+  display: grid;
+  gap: 6px;
+  max-height: 148px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.chosenTargets {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.chosenTargets button {
+  color: var(--blue);
+  font-size: 11px;
+  padding: 6px 0;
+  background: #eef4ff;
+  border-radius: 4px;
+}
+.unitList label,
+.miniFleet button {
+  font-size: 12px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  justify-content: start;
+}
+.unitList label:has(:checked),
+.miniFleet button[aria-pressed="true"] {
+  background: #f3f7ff;
+  border-color: #b1c7fa;
+}
+.unitList small,
+.miniFleet strong,
+.journal span,
+.missionSettings input,
+.captureTitle small,
+.progressBox b,
+.missionStrip span,
+.reviewHead select,
+.reportTitle h2 {
+  margin-left: auto;
+}
+.unitList small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.missionPane input[type="checkbox"],
+.missionReport input {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: var(--blue);
+  margin: 0;
+}
+.missionSettings {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.missionSettings summary,
+.reportBody summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 640;
+}
+.missionSettings label,
+.missionSettings p,
+.reportBody details p {
+  margin-top: 9px;
+  font-size: 12px;
+}
+.missionSettings input {
+  width: 78px;
+  padding: 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.progressBox {
+  padding: 10px 12px;
+}
+.progressBox progress {
+  height: 9px;
+  width: 100%;
+  accent-color: var(--blue);
+}
+.progressBox p {
+  font-size: 11px;
+}
+.captureTitle {
+  font-size: 12px;
+  font-weight: 650;
+  margin-bottom: 9px;
+  gap: 5px;
+}
+.captureTitle small {
+  font-weight: 550;
+  color: var(--muted);
+  font-size: 10px;
+}
+.camera {
+  position: relative;
+  overflow: hidden;
+  border-radius: 7px;
+  line-height: 0;
+}
+.camera > svg {
+  width: 100%;
+  display: block;
+}
+.camera code,
+.camera strong {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  line-height: 1.5;
+  background: #172333db;
+  color: white;
+  padding: 1px 7px;
+  font-size: 11px;
+  border-radius: 3px;
+}
+.camera strong {
+  top: 42%;
+}
+.cameraEmpty {
+  display: grid;
+  gap: 9px;
+  justify-items: center;
+  padding: 32px 6px;
+  border-radius: 8px;
+  background: #1f334d;
+  color: #c5d2e4;
+  font-size: 12px;
+}
+.capture dl {
+  font-size: 12px;
+  margin: 0;
+}
+.capture dt {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 8px;
+}
+.capture dd {
+  margin: 3px 0 0;
+  font-weight: 610;
+}
+.capture .barcode {
+  text-align: center;
+}
+.capture .barcode svg {
+  width: 155px;
+}
+.capture p {
+  font-size: 11px;
+  margin-top: 8px;
+}
+.outcome {
+  font-size: 12px;
+  margin: 8px 0;
+  font-weight: 650;
+  color: #ad4617;
+}
+.outcome.ok {
+  color: #08714d;
+}
+.journal > div {
+  font-size: 11px;
+  margin-top: 9px;
+  color: var(--muted);
+}
+.journal span {
+  font-size: 10px;
+}
+.decision {
+  display: grid;
+  gap: 8px;
+}
+.secondary {
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  background: #edf3ff;
+  color: #204fcc;
+  border: 1px solid #d8e3fb;
+}
+.secondary:hover {
+  background: #dbe7ff;
+}
+.missionMap .rack {
+  cursor: crosshair;
+}
+.flightPath {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.legend .current,
+.legend .covered,
+.legend .target {
+  border-radius: 50%;
+  border: 1px solid #253c59;
+  background: white;
+}
+.legend .current {
+  background: #ffcd35;
+}
+.legend .covered {
+  background: #0a9a73;
+}
+.missionStrip {
+  min-height: 58px;
+  background: white;
+  padding: 8px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  gap: 11px;
+}
+.missionStrip span {
+  margin-right: auto;
+  color: #4a6484;
+}
+.missionStrip time {
+  font-size: 15px;
+  font-weight: 660;
+}
+.missionStrip b {
+  color: var(--blue);
+}
+.missionStrip .icon {
+  background: #f2f6fe;
+  color: #264fa6;
+}
+.missionStrip select {
+  height: 32px;
+}
+.missionStrip .stripReset {
+  display: none;
+}
+.missionReport {
+  width: min(970px, 96vw);
+  max-height: 92dvh;
+  padding: 0;
+  border: none;
+  border-radius: 15px;
+  color: #172841;
+  box-shadow: 0 20px 60px #0a163c48;
+  font-variant-numeric: tabular-nums;
+}
+.missionReport::backdrop {
+  background: #12274382;
+}
+.reportTitle {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 14px 22px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.reportTitle h2 {
+  font-size: 17px;
+  letter-spacing: -0.5px;
+  margin: 0 auto 0 0;
+}
+.reportBody {
+  padding: 18px 24px 28px;
+  display: grid;
+  gap: 15px;
+}
+.reportBody > * {
+  min-width: 0;
+}
+.reportGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  gap: 7px;
+}
+.reportGrid div {
+  background: #eef4ff;
+  padding: 12px;
+  border-radius: 8px;
+}
+.reportGrid.money div {
+  background: #f2f7f7;
+}
+.reportGrid dt {
+  font-size: 11px;
+  color: #506581;
+}
+.reportGrid dd {
+  font-size: 15px;
+  font-weight: 670;
+  letter-spacing: -0.4px;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.reportScroll {
+  overflow: auto;
+}
+.missionReport table {
+  width: 100%;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  border-collapse: collapse;
+}
+.missionReport td,
+.missionReport th {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.reportBody h3 {
+  font-size: 15px;
+}
+.reviewHead {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.reviewHead select {
+  font-size: 12px;
+}
+.reviewGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 292px;
+  gap: 20px;
+}
+.reviewCapture {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  align-self: start;
+}
+.reviewCapture .secondary {
+  margin-top: 10px;
+  width: 100%;
+}
+.reviewRow {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+}
+.reviewRow button {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  padding: 12px 10px;
+}
+.reviewRow strong {
+  color: #354963;
+}
+.reviewRow small {
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.reviewRow button[aria-pressed="true"] {
+  background: #eef4ff;
+  border-radius: 6px;
+  color: var(--blue);
+}
+.pageRow,
+.approveBox {
+  font-size: 12px;
+  padding: 12px;
+  justify-content: space-between;
+}
+.pageRow button {
+  color: var(--blue);
+}
+.approveBox {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 10px;
+}
+.approveBox .primary {
+  max-width: 300px;
+}
+@media (max-width: 1060px) {
+  header .sectionTabs button {
+    padding-inline: 6px;
+  }
+  header .sectionTabs {
+    gap: 2px;
+  }
+}
+@media (max-width: 976px) {
+  header .sectionTabs button span {
+    display: none;
+  }
+  header .sectionTabs button {
+    width: 32px;
+  }
+  .missionStrip {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 870px) {
+  .missionStrip .stripReset {
+    display: flex;
+  }
+  .missionPane .settingsTitle .icon {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .missionStrip {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    font-size: 11px;
+    padding: 7px;
+  }
+  .missionStrip span {
+    order: -1;
+    width: 100%;
+    text-align: center;
+  }
+  .missionStrip .icon {
+    width: 26px;
+  }
+  .missionStrip time {
+    font-size: 12px;
+  }
+  .reviewGrid {
+    grid-template-columns: 1fr;
+  }
+  .reportGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reportBody,
+  .reportTitle {
+    padding: 12px;
+  }
+  .reportTitle h2 {
+    font-size: 14px;
+  }
+  .reportTitle .secondary svg,
+  .reportTitle > svg {
+    display: none;
+  }
+  .reviewHead {
+    flex-wrap: wrap;
+  }
+  .reviewHead select {
+    margin: 0;
+  }
+  .missionReport {
+    max-width: 97vw;
+  }
+}
+@media (max-width: 515px) {
+  header .sectionTabs {
+    margin-left: auto;
+  }
+  header .sectionTabs button {
+    width: 29px;
+  }
+  header .name,
+  header .divider {
+    display: none;
+  }
+}

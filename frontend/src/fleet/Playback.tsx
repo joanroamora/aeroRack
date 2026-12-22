@@ -92,21 +92,45 @@ export function Markers({
   ratio: number
   language: Language
 }) {
+  const t = fleetText[language]
+  return (
+    <Pins
+      ratio={ratio}
+      selected={f.selected}
+      select={f.select}
+      pins={f.rows.map(({ id, frame, setup }) => ({
+        id,
+        position: frame.position,
+        title: setup.enabled ? t[frame.state] : t.disabled,
+      }))}
+    />
+  )
+}
+export function Pins({
+  pins,
+  ratio,
+  selected: focus,
+  select,
+}: {
+  pins: { id: string; position: number[] | null; title: string }[]
+  ratio: number
+  selected: number
+  select: (i: number) => void
+}) {
   const groups = new Map<string, number[]>()
-  f.rows.forEach(({ frame }, i) => {
-    if (!frame.position) return
-    const [x, y] = frame.position
+  pins.forEach(({ position }, i) => {
+    if (!position) return
+    const [x, y] = position
     const key = Math.round(x * ratio) + "," + Math.round(y * ratio)
     const indices = groups.get(key) ?? []
     indices.push(i)
     groups.set(key, indices)
   })
-  const t = fleetText[language]
   return [...groups.values()].map((group) => {
-    const selected = group.includes(f.selected)
-    const i = selected ? f.selected : group[0]
-    const { frame, id, setup } = f.rows[i]
-    const [x, y] = frame.position!
+    const selected = group.includes(focus)
+    const i = selected ? focus : group[0]
+    const { position, id, title } = pins[i]
+    const [x, y] = position!
     return (
       <button
         type="button"
@@ -115,8 +139,8 @@ export function Markers({
         className="dronePin"
         aria-pressed={selected}
         style={{ left: x * ratio, top: y * ratio }}
-        title={id + " · " + (setup.enabled ? t[frame.state] : t.disabled)}
-        onClick={() => f.select(group[(group.indexOf(f.selected) + 1) % group.length])}
+        title={id + " · " + title}
+        onClick={() => select(group[(group.indexOf(focus) + 1) % group.length])}
       >
         <svg
           viewBox="0 0 22 18"

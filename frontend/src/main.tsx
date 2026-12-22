@@ -10,11 +10,16 @@ import {
   Boxes,
   LayoutGrid,
   Drone,
+  ListChecks,
 } from "lucide-react"
 import "@fontsource-variable/inter"
 import "./style.css"
 import "./inventory/style.css"
 import "./fleet/style.css"
+import "./mission/style.css"
+import { useMission } from "./mission/model"
+import { MissionPanel } from "./mission/Panel"
+import { copy } from "./mission/text"
 import { FleetPanel } from "./fleet/Panel"
 import { useFleet } from "./fleet/model"
 import { fleetText } from "./fleet/text"
@@ -61,7 +66,8 @@ function App() {
   const [generation, restart] = useState(0)
   const [level, setLevel] = useState(1)
   const [stock, setStock] = useState<Stock>()
-  const [section, tab] = useState<"plan" | "inventory" | "fleet">("plan")
+  const [section, tab] = useState<"plan" | "inventory" | "fleet" | "mission">("plan")
+  const inspecting = section === "mission"
   const inventory = section === "inventory",
     flying = section === "fleet"
   const [layer, setLayer] = useState<Layer>("physical")
@@ -80,7 +86,15 @@ function App() {
   const title = name || t.warehouse + " 01"
   const moves = history[index]
   const fleet = useFleet(plan, moves)
-  const busy = waiting || fleet.busy
+  const mission = useMission(plan, moves, level, fleet, stock, setStock)
+  const busy = waiting || fleet.busy || mission.busy
+  const missionTitle = copy(language).title
+  useEffect(() => {
+    if (!inspecting) return
+    const match = /-L(\d+)-/.exec(mission.location ?? "")
+    if (match) setLevel(Number(match[1]))
+    if (mission.phase === "review") open(true)
+  }, [inspecting, mission.location, mission.phase])
   const fleetTitle = fleetText[language].title
   function choose(id: string) {
     select(id)
@@ -98,7 +112,14 @@ function App() {
     warn(undefined)
     setError("")
     try {
-      const next = await simulate(plan, moves, scenario, commands)
+      const next = await simulate(
+        plan,
+        moves,
+        scenario,
+        commands,
+        commands.length ? stock?.adjustments : [],
+      )
+      mission.reset()
       setStock(next)
       setLayer("physical")
       const last = commands.at(-1)
@@ -122,6 +143,7 @@ function App() {
     warn(undefined)
     try {
       const result = await generate(c, next[i])
+      mission.reset(regenerate)
       show(result)
       record(next)
       jump(i)
@@ -167,6 +189,7 @@ function App() {
       ...plan,
       inventory: stock,
       fleet: fleet.snapshot,
+      mission: mission.snapshot,
     }
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
@@ -237,7 +260,12 @@ function App() {
             <Pencil size={14} />
           </button>
         )}
-        <nav className="sectionTabs">
+        <nav
+          className="sectionTabs"
+          onClickCapture={() => {
+            if (inspecting) mission.pause()
+          }}
+        >
           <button
             aria-pressed={section === "plan"}
             aria-label={t.plan}
@@ -283,6 +311,23 @@ function App() {
             <Drone size={18} />
             <span>{fleetTitle}</span>
           </button>
+          <button
+            aria-pressed={inspecting}
+            aria-label={missionTitle}
+            disabled={!plan || busy}
+            onClick={() => {
+              fleet.pause()
+              void fleet.load()
+              tab("mission")
+              open(true)
+              choose("")
+              setError("")
+              warn(undefined)
+            }}
+          >
+            <ListChecks size={17} />
+            <span>{missionTitle}</span>
+          </button>
         </nav>
         <div className="actions">
           <label className="lang">
@@ -313,11 +358,48 @@ function App() {
       <main className={mobile ? "expanded" : ""}>
         <button className="toggle" onClick={() => open(!mobile)}>
           {mobile ? <X size={17} /> : <SlidersHorizontal size={17} />}
-          {mobile ? t.close : inventory ? s.inventory : flying ? fleetTitle : t.config}
+          {mobile
+            ? t.close
+            : inventory
+              ? s.inventory
+              : flying
+                ? fleetTitle
+                : inspecting
+                  ? missionTitle
+                  : t.config}
         </button>
-        {flying && plan ? (
-          <FleetPanel
+        {inspecting && plan ? (
+          <MissionPanel
+            m={mission}
+            plan={plan}
             fleet={fleet}
+            language={language}
+            unit={unit}
+            pending={!!pending}
+            busy={busy}
+            seed={
+              stock
+                ? undefined
+                : async () => {
+                    const ok = await run(
+                      { seed: 2026, occupancy: 75, discrepancies: Math.min(plan.positions, 6) },
+                      [],
+                    )
+                    open(true)
+                    return ok
+                  }
+            }
+            close={() => open(false)}
+          />
+        ) : flying && plan ? (
+          <FleetPanel
+            fleet={{
+              ...fleet,
+              edit: (changes) => {
+                mission.reset()
+                fleet.edit(changes)
+              },
+            }}
             language={language}
             unit={unit}
             pending={!!pending}
@@ -373,13 +455,15 @@ function App() {
               key={generation}
               plan={plan}
               fleet={flying ? fleet : undefined}
+              mission={inspecting ? mission : undefined}
+              openMission={() => open(true)}
               level={level}
               setLevel={chooseLevel}
-              stock={stock}
+              stock={inspecting ? undefined : stock}
               layer={inventory ? layer : "physical"}
               language={language}
-              selection={selected}
-              choose={choose}
+              selection={inspecting ? "" : selected}
+              choose={inspecting ? mission.choose : choose}
               t={t}
               unit={unit}
               busy={busy}

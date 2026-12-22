@@ -29,7 +29,7 @@ const parity = [
   "LGGLGL",
 ]
 const flip = (s: string) => Array.from(s, (d) => (d === "1" ? "0" : "1")).join("")
-function Label({ value }: { value: string }) {
+export function eanBits(value: string) {
   const digits = Array.from(value, Number)
   const pattern = parity[digits[0]]
   const left = digits
@@ -40,7 +40,10 @@ function Label({ value }: { value: string }) {
     .slice(7)
     .map((d) => flip(odd[d]))
     .join("")
-  const bits = "101" + left + "01010" + right + "101"
+  return "101" + left + "01010" + right + "101"
+}
+export function Label({ value }: { value: string }) {
+  const bits = eanBits(value)
   return (
     <div className="barcode">
       <svg aria-hidden="true" viewBox="0 0 115 23" shapeRendering="crispEdges">

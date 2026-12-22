@@ -38,12 +38,17 @@ import { Details } from "./inventory/Details"
 import { Markers, Playback } from "./fleet/Playback"
 import type { Fleet } from "./fleet/model"
 import { levelPalette } from "./rendering/levels"
+import type { Mission } from "./mission/model"
+import { MissionMap, MissionControls } from "./mission/Map"
+import { copy } from "./mission/text"
 import { stockText, type Layer, type Stock } from "./inventory/model"
 const PlanArt = lazy(() => import("./rendering/PlanArt"))
 
 type Props = {
   plan: Plan
   fleet?: Fleet
+  mission?: Mission
+  openMission: () => void
   t: Copy
   unit: Unit
   level: number
@@ -158,6 +163,8 @@ function Inspector({
 export default function Workspace({
   plan,
   fleet,
+  mission,
+  openMission,
   t,
   unit,
   level,
@@ -244,7 +251,7 @@ export default function Workspace({
       setPan({ x: d.origin.x + dx, y: d.origin.y + dy })
       return
     }
-    if (Math.hypot(dx, dy) < 3) {
+    if (mission || Math.hypot(dx, dy) < 3) {
       preview(null)
       return
     }
@@ -288,7 +295,7 @@ export default function Workspace({
   return (
     <>
       <div
-        className="workspace"
+        className={mission ? "workspace missionMap" : "workspace"}
         style={levelStyle(level)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -366,7 +373,7 @@ export default function Workspace({
                       ArrowRight: [1, 0],
                     } as Record<string, number[]>
                   )[e.key]
-                  if (!delta || busy) return
+                  if (!delta || busy || mission) return
                   e.preventDefault()
                   const p = { x: r.rect.x + delta[0] * 0.1, y: r.rect.y + delta[1] * 0.1 }
                   if (validMove(plan, r, p)) move(r.id, p)
@@ -423,6 +430,9 @@ export default function Workspace({
               />
             ))}
             {fleet && <Markers fleet={fleet} ratio={ratio} language={language} />}
+            {mission && (
+              <MissionMap m={mission} ratio={ratio} level={level} language={language} plan={plan} />
+            )}
           </div>
         </div>
         <div className="tools floating">
@@ -446,7 +456,7 @@ export default function Workspace({
             className="icon"
             title={t.undo}
             aria-label={t.undo}
-            disabled={!undo || busy}
+            disabled={!!mission || !undo || busy}
             onClick={undo}
           >
             <Undo2 />
@@ -455,7 +465,7 @@ export default function Workspace({
             className="icon"
             title={t.redo}
             aria-label={t.redo}
-            disabled={!redo || busy}
+            disabled={!!mission || !redo || busy}
             onClick={redo}
           >
             <Redo2 />
@@ -491,7 +501,14 @@ export default function Workspace({
           )}
         </div>
         <div className="legend floating">
-          {stock ? (
+          {mission ? (
+            (["target", "current", "covered"] as const).map((key) => (
+              <span key={key}>
+                <i className={key} />
+                {copy(language)[key]}
+              </span>
+            ))
+          ) : stock ? (
             <>
               <span>
                 <i className="racks" />
@@ -584,7 +601,9 @@ export default function Workspace({
           />
         )}
       </div>
-      {fleet ? (
+      {mission ? (
+        <MissionControls m={mission} language={language} open={openMission} />
+      ) : fleet ? (
         <Playback
           fleet={fleet}
           language={language}

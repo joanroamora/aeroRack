@@ -1,6 +1,6 @@
-# Decision record • phases 01–06
+# Decision record • phases 01–11
 
-The current delivery includes automatic and manual placement, a bilingual 16-bit plan, English documentation, inventory simulation and fleet energy trials. Architectural changes require review.
+The local MVP includes the bilingual planner, inventory, fleet, mission simulator and report. Architectural changes require review.
 
 | Decision | Rationale and consequence |
 | --- | --- |
@@ -15,7 +15,11 @@ The current delivery includes automatic and manual placement, a bilingual 16-bit
 | 009 • Vendor isolation | Separate immutable commercial references from editable per-drone simulation settings. Keep missing published fields null. Price and scenario tier require operator input. |
 | 010 • Inventory replay | Keep the existing stateless API. A seed plus the accepted movement log reconstructs both inventories without storing mutable server sessions. A maximum of 1,000 movements limits replay work. |
 | 011 • Atomic posting | Validate physical capacity and, when approved, the WMS transaction before changing either ledger. Move the existing WMS record as-is to avoid silently repairing induced errors. |
-| 012 • Energy trials | Compute independent flight legs analytically. Schedule landings at microsecond precision in fleet order and use a FIFO resource per charging station. Keep shared-airspace coordination for phase 07. |
+| 012 • Energy trials | Compute independent trial legs analytically. Schedule landings at microsecond precision in fleet order and use a FIFO resource per charging station. |
+| 013 • Airspace scheduling | Reserve each aisle and both service crossings before departure. Delays occur on the ground to protect the return reserve. The model deliberately gives up same-aisle parallelism. |
+| 014 • Observation boundary | Only the sensor adapter consumes physical state for inspection. Use separate seeded errors per location and attempt. Evaluate quality after comparison with the WMS. |
+| 015 • Review and replay | Keep stateless REST and SimPy. A local event cursor supports all execution modes. Reinspection adds a real simulated flight to the trace. Approved WMS batches replay between movements. |
+| 016 • Economic scope | Separate customer savings from provider margin. Require scenario prices to estimate ROI. Express costs in USD in both languages and expose all rates. |
 
 ## Technical assumptions
 

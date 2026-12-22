@@ -36,6 +36,12 @@ export type Stock = {
   differences: Record<string, Difference>
   events: (Command & { item: Item; sequence: number; time_s: number; wms_revision: number })[]
   commands: Command[]
+  adjustments: {
+    after: number
+    revision: number
+    approved: true
+    changes: Record<string, Item | null>
+  }[]
 }
 
 export async function simulate(
@@ -43,11 +49,12 @@ export async function simulate(
   moves: Moves,
   scenario: Scenario,
   commands: Command[],
+  adjustments: Stock["adjustments"] = [],
 ): Promise<Stock> {
   const response = await fetch("/api/inventory/simulate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ config: plan.config, moves, scenario, commands }),
+    body: JSON.stringify({ config: plan.config, moves, scenario, commands, adjustments }),
     signal: AbortSignal.timeout(30000),
   })
   if (response.status === 422) {

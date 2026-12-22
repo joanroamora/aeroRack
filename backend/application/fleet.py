@@ -17,7 +17,7 @@ class DroneSetup:
     enabled: bool = True
 
 
-class FleetTrial:
+class Fleet:
     def __init__(self, plan: Warehouse, units: list[DroneSetup]):
         if len(units) != plan.config.drones:
             raise ValueError("fleet_count")
@@ -43,6 +43,8 @@ class FleetTrial:
                 )
             )
 
+
+class FleetTrial(Fleet):
     def test_leg(self, drone: Drone, index: int) -> list[Point3D]:
         """Fixed out-and-back test along the service strip and aisle centreline."""
         c = self.plan.config

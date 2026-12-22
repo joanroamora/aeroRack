@@ -27,7 +27,7 @@ export type Hardware = {
   processor: string | null
   defaults: Settings
 }
-type Setup = { model_id: string; profile: Settings; initial_pct: number; enabled: boolean }
+export type Setup = { model_id: string; profile: Settings; initial_pct: number; enabled: boolean }
 type Frame = {
   at_s: number
   state: "OUTBOUND" | "FLYING" | "RETURNING" | "QUEUED" | "CHARGING" | "IDLE" | "BLOCKED"

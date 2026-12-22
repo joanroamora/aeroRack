@@ -1,5 +1,32 @@
 # Local verification
 
+## Phases 07–11
+
+The Windows check passed with 97 Python tests and 17 Chrome Playwright tests, including earlier workflows. Package consistency, Ruff, formatting, ESLint, TypeScript and the Vite production build passed. No remote service, camera, aircraft or external WMS was used.
+
+The browser tests cover the three level colors, automatic inspection, manual slot selection, rack and level scopes, human validation and reinspection, one-event stepping, pause, stop, reset, language changes, a 390 × 844 viewport, CSV and JSON downloads, price-sensitive ROI, canceling approval and confirming a WMS adjustment. With sensor failures disabled, the example detected six seeded discrepancies in 240 positions. Approval changed only the WMS revision. Backend tests include false readings, unreadable evidence, reserve, shared ports, displaced pallets, replay after approval and rejection of inconsistent batches.
+
+### Repeated HTTP scenarios
+
+Run through the local proxy with seed 2026, 75% occupancy, six induced differences in the warehouse, default sensor assumptions and no movements. The selected IDs follow rack, level and column order. The two runs of each scenario returned equal complete JSON responses. Every selected ID had a reading, including explicitly unreadable attempts. The minimum battery stayed at or above 20%. Reservation intervals for the same zone never overlapped.
+
+| Measure | Default 30 × 20 m plan | 110 × 80 × 10 m plan |
+| --- | ---: | ---: |
+| Aisles, racks, columns, levels | 4, 8, 10, 3 | 16, 64, 20, 4 |
+| Selected / total slots | 240 / 240 | 5,000 / 5,120 |
+| Assigned models in order | EYESEE, Matrice 4E | EYESEE, Matrice 4E, Logis, EYESEE |
+| Events / charge starts | 645 / 0 | 12,936 / 20 |
+| Virtual seconds | 561.503 | 44,691.127 |
+| Readable / unreadable | 234 / 6 | 4,900 / 100 |
+| Exact reading rate | 97.50% | 97.34% |
+| True positives / false positives / false negatives | 6 / 0 / 0 | 5 / 33 / 1 |
+
+Revisiting the six unreadable locations in observation order kept the first 645 events unchanged and produced 240 readable results with 872.44 total virtual seconds. The mobile test reproduced the batch reinspection with 246 total observations. These numbers are specific to this seed. The larger case illustrates how a high overall reading accuracy can still produce many false alarms.
+
+At the illustrative USD 10 per manual hour and 60 slots per hour, the small run has a four-hour manual baseline costing USD 40. At USD 1 per attempted slot the modeled customer fee is USD 240, exceeding that baseline by USD 200. Matching the manual baseline would require a price of roughly USD 0.1667 per slot. Investment estimates require supplied acquisition prices. These are internal scenarios rather than market validation.
+
+[Inspection view](mission.png) · [Report with unreadable positions](mission-report-mobile.png) · [Reproduction and assumptions](missions.md)
+
 ## Phase 06
 
 The full local Windows check passed with 80 Python tests and 11 Playwright tests. Package consistency, Ruff checks and formatting, ESLint, TypeScript and the production Vite build also passed. The local site, health endpoint and profile catalog returned HTTP 200. Tests used the local Python virtual environment and project frontend dependencies.
