@@ -137,6 +137,13 @@ const es = {
   current: "Actual",
   covered: "Inspeccionada",
   target: "Objetivo",
+  extraTasks: "Tareas por zona",
+  includeGates: "Verificar puertas (recepción y despacho)",
+  includePatrol: "Patrullar pasillos",
+  gateTag: "Puerta",
+  patrolTag: "Pasillo",
+  gateChecks: "puertas verificadas",
+  aislePatrols: "pasillos patrullados",
 }
 const en: Record<keyof typeof es, string> = {
   title: "Missions",
@@ -271,6 +278,13 @@ const en: Record<keyof typeof es, string> = {
   current: "Current",
   covered: "Inspected",
   target: "Target",
+  extraTasks: "Zone tasks",
+  includeGates: "Verify gates (receiving and shipping)",
+  includePatrol: "Patrol aisles",
+  gateTag: "Gate",
+  patrolTag: "Aisle",
+  gateChecks: "gates verified",
+  aislePatrols: "aisles patrolled",
 }
 export function copy(language: Language) {
   return { ...fleetText[language], ...stockText[language], ...(language === "es" ? es : en) }

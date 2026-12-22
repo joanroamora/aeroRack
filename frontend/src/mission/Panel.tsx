@@ -9,7 +9,7 @@ import {
 } from "lucide-react"
 import { display, type Plan, type Language, type Unit } from "../model"
 import type { Fleet } from "../fleet/model"
-import { elapsed } from "../fleet/model"
+import { elapsed, formatLocation } from "../fleet/model"
 import { copy, errorText } from "./text"
 import { Evidence } from "./Evidence"
 import type { Mission, Scope, Mode } from "./model"
@@ -150,6 +150,26 @@ function Setup({ m, language, fleet, plan, pending, busy, seed, close }: Props) 
             <ScanLine size={17} />
             <strong>{m.locations.length}</strong> {t.selected}
           </div>
+          <div className="extraTasks">
+            <h3>{t.extraTasks}</h3>
+            <label>
+              <input
+                type="checkbox"
+                checked={m.includeGates && plan.gates.length > 0}
+                disabled={!plan.gates.length}
+                onChange={(e) => m.setIncludeGates(e.target.checked)}
+              />
+              {t.includeGates}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={m.includePatrol}
+                onChange={(e) => m.setIncludePatrol(e.target.checked)}
+              />
+              {t.includePatrol}
+            </label>
+          </div>
           {m.scope === "custom" && (
             <>
               <p>{t.hint}</p>
@@ -247,7 +267,8 @@ export function MissionPanel(props: Props) {
               )}
               {m.followEvent && (
                 <p>
-                  {t.event} {e.seq} · {e.drone} · {t[e.before]} → {t[e.state]} {e.location}
+                  {t.event} {e.seq} · {e.drone} · {t[e.before]} → {t[e.state]}{" "}
+                  {formatLocation(e.location, language)}
                 </p>
               )}
               {m.mode === "debug" && (
@@ -287,7 +308,7 @@ export function MissionPanel(props: Props) {
                       </strong>
                       {f && (
                         <div className="unitTask">
-                          {f.target_level && (
+                          {f.target_level ? (
                             <>
                               <Level
                                 number={f.target_level}
@@ -298,7 +319,28 @@ export function MissionPanel(props: Props) {
                                 {rack} · {column}
                               </code>
                             </>
-                          )}
+                          ) : f.location && f.task === "gate_verification" ? (
+                            <>
+                              <span
+                                className={
+                                  "taskPill " +
+                                  (f.location.startsWith("OUT") ? "dispatchPill" : "gatePill")
+                                }
+                              >
+                                {!here && "→ "}
+                                {t.gateTag}
+                              </span>
+                              <code>{f.location}</code>
+                            </>
+                          ) : f.location && f.task === "aisle_patrol" ? (
+                            <>
+                              <span className="taskPill patrolPill">
+                                {!here && "→ "}
+                                {t.patrolTag}
+                              </span>
+                              <code>{formatLocation(f.location, language)}</code>
+                            </>
+                          ) : null}
                           <small>{Math.round(f.pct)}%</small>
                         </div>
                       )}
@@ -325,7 +367,8 @@ export function MissionPanel(props: Props) {
                 .reverse()
                 .map((s) => (
                   <div key={s.seq}>
-                    <b>{s.drone}</b> {t[s.state]} <span>{s.location || elapsed(s.at_s)}</span>
+                    <b>{s.drone}</b> {t[s.state]}{" "}
+                    <span>{formatLocation(s.location, language) || elapsed(s.at_s)}</span>
                   </div>
                 ))}
             </div>

@@ -244,6 +244,18 @@
   color: var(--blue);
   font-weight: 620;
 }
+.flightStatus .taskLoc {
+  font-size: 11px;
+  font-weight: 650;
+  color: #203452;
+  background: #edf2f9;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.flightStatus .taskActivity {
+  color: #314868;
+  font-weight: 560;
+}
 .flightStatus span {
   color: var(--muted);
   gap: 6px;
@@ -280,6 +292,7 @@
   .track,
   .flightStatus {
     gap: 5px;
+    flex-wrap: wrap;
   }
   .track .icon {
     width: 27px;

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react"
 import type { Plan, Moves } from "../model"
-import type { Fleet, Setup } from "../fleet/model"
+import type { Fleet, Setup, TaskType } from "../fleet/model"
 import type { Stock, Item, Difference } from "../inventory/model"
 
 export type Mode = "auto" | "review" | "debug"
@@ -25,6 +25,13 @@ export type Observation = {
     label: string
   }
 }
+export type TaskCheck = {
+  location: string
+  task: TaskType
+  drone: string
+  seq: number
+  at_s: number
+}
 export type FlightState =
   | "IDLE"
   | "ASSIGNED"
@@ -44,6 +51,7 @@ export type Step = {
   before_pct: number
   pct: number
   location: string
+  task?: TaskType
   target_level: number | null
   position: number[]
   reading?: number
@@ -52,6 +60,8 @@ type Totals = {
   positions: number
   readable: number
   unreadable: number
+  gate_checks?: number
+  aisle_patrols?: number
   duration_s: number
   positions_hour: number
   consumed_wh: number
@@ -91,7 +101,13 @@ type Totals = {
     utilization: number
   }[]
 }
-type Result = { events: Step[]; observations: Observation[]; report: Totals; wms_revision: number }
+type Result = {
+  events: Step[]
+  observations: Observation[]
+  task_checks?: TaskCheck[]
+  report: Totals
+  wms_revision: number
+}
 export const sensors = { unreadable_pct: 2, error_pct: 1, margin_pct: 5 }
 export const rates = {
   manual_hour: 10,
@@ -112,6 +128,8 @@ type Input = Pick<Stock, "scenario" | "commands" | "adjustments"> & {
   rechecks: string[]
   sensor: typeof sensors
   costs: typeof rates
+  include_gates: boolean
+  include_patrol: boolean
 }
 type Action = { action: string; seq: number; time: number; locations?: string[] }
 type Run = { input: Input; result: Result; actions: Action[]; posted?: string[] }
@@ -163,6 +181,8 @@ export function useMission(
   const [scope, setScope] = useState<Scope>("all")
   const [rack, setRack] = useState("R01")
   const [custom, pick] = useState<string[]>([])
+  const [includeGates, setIncludeGates] = useState(false)
+  const [includePatrol, setIncludePatrol] = useState(false)
   const [excluded, exclude] = useState<string[]>([])
   const [sensor, setSensor] = useState(sensors)
   const [costs, setCosts] = useState(rates)
@@ -209,22 +229,34 @@ export function useMission(
     () => result?.observations.filter((r) => r.seq <= cursor + 1) ?? [],
     [result, cursor],
   )
+  const reachedChecks = useMemo(
+    () => result?.task_checks?.filter((c) => c.seq <= cursor + 1) ?? [],
+    [result, cursor],
+  )
+  const completedChecks = useMemo(
+    () => new Set(reachedChecks.map((c) => c.location)),
+    [reachedChecks],
+  )
   const latest = useMemo(() => new Map(observations.map((r) => [r.location, r])), [observations])
   const last = observations.at(-1)
   const totals = useMemo(
     () =>
       new Map(
-        [...paths].map(([id, path]) => [id, path.filter((e) => e.state === "SCANNING").length]),
+        [...paths].map(([id, path]) => [id, path.filter((e) => e.state === "PROCESSING").length]),
       ),
     [paths],
   )
   const progressByDrone = useMemo(() => {
-    const progress = new Map<string, { visits: number; last: Observation }>()
+    const progress = new Map<string, { visits: number; last?: Observation }>()
     for (const o of observations) {
       progress.set(o.drone, { visits: (progress.get(o.drone)?.visits ?? 0) + 1, last: o })
     }
+    for (const c of reachedChecks) {
+      const prev = progress.get(c.drone)
+      progress.set(c.drone, { visits: (prev?.visits ?? 0) + 1, last: prev?.last })
+    }
     return progress
-  }, [observations])
+  }, [observations, reachedChecks])
   const pinned = phase !== "review" && mode !== "debug" ? focus : ""
   const frames = [...paths.entries()].map(([id, path]) => {
     let low = 0,
@@ -287,6 +319,8 @@ export function useMission(
       pick([])
       setRack("R01")
       setScope("all")
+      setIncludeGates(false)
+      setIncludePatrol(false)
       exclude([])
     }
   }
@@ -341,6 +375,8 @@ export function useMission(
       sensor,
       costs,
       rechecks: [],
+      include_gates: includeGates && plan.gates.length > 0,
+      include_patrol: includePatrol,
     })
   }
   async function reinspect(...keys: string[]) {
@@ -386,7 +422,13 @@ export function useMission(
     clock,
     posted: run.posted,
     result:
-      phase === "done" ? result : { events: result!.events.slice(0, cursor + 1), observations },
+      phase === "done"
+        ? result
+        : {
+            events: result!.events.slice(0, cursor + 1),
+            observations,
+            task_checks: reachedChecks,
+          },
   }
   return {
     mode,
@@ -395,6 +437,10 @@ export function useMission(
     setScope,
     rack,
     setRack,
+    includeGates,
+    setIncludeGates,
+    includePatrol,
+    setIncludePatrol,
     locations,
     custom,
     choose,
@@ -424,6 +470,7 @@ export function useMission(
     showReport,
     latest,
     last,
+    completedChecks,
     frames,
     focused,
     tracked,

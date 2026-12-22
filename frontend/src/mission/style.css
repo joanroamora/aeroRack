@@ -161,7 +161,8 @@ header .sectionTabs {
   font-size: 11px;
   font-weight: 550;
 }
-.flightLevel {
+.flightLevel,
+.taskPill {
   display: inline-flex;
   align-items: center;
   font-size: 11px;
@@ -171,6 +172,27 @@ header .sectionTabs {
   border-radius: 4px;
   color: white;
   white-space: nowrap;
+}
+.gatePill {
+  background: #088f7b;
+}
+.dispatchPill {
+  background: #d96b1f;
+}
+.patrolPill {
+  background: #4c5fd5;
+}
+.extraTasks {
+  display: grid;
+  gap: 8px;
+}
+.extraTasks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #2f435f;
+  cursor: pointer;
 }
 .trackingState {
   justify-content: center;

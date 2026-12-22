@@ -137,7 +137,10 @@ export function Report({ m, unit, language }: Common) {
       <div className="reportBody">
         <p>
           {t.simulation} · {r.positions} {t.positions.toLowerCase()} ·{" "}
-          {run.result.observations.length} {t.readings} · WMS v{run.result.wms_revision}
+          {run.result.observations.length} {t.readings}
+          {!!r.gate_checks && ` · ${r.gate_checks} ${t.gateChecks}`}
+          {!!r.aisle_patrols && ` · ${r.aisle_patrols} ${t.aislePatrols}`} · WMS v
+          {run.result.wms_revision}
         </p>
         <dl className="reportGrid">
           {kpis.map(([k, v]) => (

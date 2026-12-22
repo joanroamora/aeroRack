@@ -48,15 +48,15 @@ The install command reads requirements.lock and frontend/package-lock.json. Use 
 ## Running a fleet trial
 
 1. Under **Plan → Gates and equipment**, choose the number of drones, charging stations and ports per station. Generate the plan. The example starts with two drones and two ports at one station.
-2. Open **Fleet**, select a drone and pick its commercial model. Expand **Published data** for sources. Adjust initial charge, reserve, estimated speeds, endurance and charging time per unit. Price in USD and scenario tier are optional. English defaults to ft/s and lb, Spanish to m/s and kg.
-3. Choose **Run cycle**. Watch each drone go to its aisle, hover, return and recharge. Select a marker or a row to see its status and cycle totals. Pause, drag the clock, use **Next state** or jump to the end. Try two EYESEE units on one port to see a queue.
+2. Open **Fleet**, select a drone, pick its commercial model and assign its active task (**Rack inspection**, **Gate verification** or **Aisle patrol**). Expand **Published data** for sources. Adjust initial charge, reserve, estimated speeds, endurance and charging time per unit. Price in USD and scenario tier are optional. English defaults to ft/s and lb, Spanish to m/s and kg.
+3. Choose **Run cycle**. Drones partition their task zones without overlap and perform a single pass per assigned rack/level, gate or aisle—returning immediately once done or when reserve is reached—then recharge. Select a marker or a row to see its live task, location and cycle totals. Pause, drag the clock, use **Next state** or jump to the end. Try two EYESEE units on one port to see a queue.
 4. Export the plan to keep the inputs and predicted trace. The [fleet contract](docs/fleet.md) explains reference hardware, assumptions, limitations and replay.
 
 ![Battery trials for a two-drone fleet](docs/fleet.png)
 
 ## Running an inventory inspection
 
-1. Open **Missions → Generate example** to start with a seeded inventory or use an existing scenario. The default runs two simulated commercial models across the three levels. Narrow the scope to one level, one rack or selected slots as needed.
+1. Open **Missions → Generate example** to start with a seeded inventory or use an existing scenario. The default runs two simulated commercial models across the three levels, transitioning directly from aisle to aisle until a recharge is needed. Narrow the scope to one level, one rack or selected slots, and optionally enable **Verify gates** and **Patrol aisles**.
 2. Choose **Automatic**, **Human review** or **Debug**. Adjust the simulated sensor and cost assumptions. Choose **Start mission**. Use 5× for visible travel, 30× for an overview or jump to the end in automatic mode.
 3. Select a drone in automatic mode to follow its level, rack, column and completed visits. The arrow marks its destination. A yellow line connects the drone to the slot during scanning and processing. Inspect the capture, decoded barcode, volume estimate, confidence and comparison with the frozen WMS. Human review asks for validation or a repeat visit. Debug advances a single event at a time.
 4. Open the report. Check unreadable positions and request repeat visits. Verify discrepancies before selecting and confirming any WMS adjustment. Export CSV for observations and JSON for the full trace.

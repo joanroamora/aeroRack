@@ -199,3 +199,29 @@ async def test_finance_and_evidence_math(client):
 )
 async def test_invalid_missions(client, override):
     assert (await client.post(URL, json={**BODY, **override})).status_code == 422
+
+
+async def test_mission_with_gates_and_patrol_tasks(client):
+    body = {**BODY, "include_gates": True, "include_patrol": True}
+    r = await client.post(URL, json=body)
+    assert r.status_code == 200
+    result = r.json()
+    assert (await client.post(URL, json=body)).json() == result
+    assert len(result["observations"]) == 8
+    assert result["report"]["gate_checks"] == 4
+    assert result["report"]["aisle_patrols"] == 2
+    assert len(result["task_checks"]) == 6
+    assert {c["location"] for c in result["task_checks"]} == {
+        "IN01",
+        "IN02",
+        "OUT01",
+        "OUT02",
+        "AISLE-01",
+        "AISLE-02",
+    }
+    # Rack observations remain approvable cleanly even when zone checks are enabled.
+    approved = await client.post(
+        POST, json={**body, "confirmed": True, "revision": 0, "selected": SLOTS}
+    )
+    assert approved.status_code == 200
+    assert approved.json()["wms"]["revision"] == 1

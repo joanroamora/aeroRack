@@ -26,7 +26,7 @@ async def test_profiles_and_trial(client):
     assert all(p["defaults"]["scenario_tier"] is None for p in catalog)
     custom = {
         **catalog[0]["defaults"],
-        "reserve_pct": 30,
+        "reserve_pct": 75,
         "price_usd": 2000,
         "scenario_tier": "mid",
     }
@@ -37,7 +37,8 @@ async def test_profiles_and_trial(client):
     r = await client.post("/fleet/simulate", json=body)
     assert r.status_code == 200
     a, b = r.json()["drones"]
-    assert a["flight_s"] < b["flight_s"]
+    assert a["reason"] == "reserve_reached"
+    assert a["stops"] < b["stops"] and a["flight_s"] < b["flight_s"]
     assert (await client.get("/fleet/profiles")).json() == catalog
     assert (await client.post("/fleet/simulate", json=body)).json() == r.json()
 
@@ -49,6 +50,7 @@ async def test_profiles_and_trial(client):
         {"config": {"width": 2}},
         {"drones": [{"model_id": "bad"}, {"model_id": "eyesee"}]},
         {"drones": [{"model_id": "logis", "initial_pct": 101}, {"model_id": "logis"}]},
+        {"drones": [{"model_id": "logis", "task": "hover"}, {"model_id": "logis"}]},
         {"physical": {}},
         {"commands": []},
         {"wms": {}},
@@ -77,3 +79,21 @@ async def test_invalid_profile(client, invalid):
         "drones": [{"model_id": "eyesee", "profile": {**profile, **invalid}}],
     }
     assert (await client.post("/fleet/simulate", json=body)).status_code == 422
+
+
+async def test_fleet_tasks_via_api(client):
+    body = {
+        "config": {"drones": 3},
+        "drones": [
+            {"model_id": "eyesee", "task": "rack_inspection"},
+            {"model_id": "matrice4e", "task": "gate_verification"},
+            {"model_id": "logis", "task": "aisle_patrol"},
+        ],
+    }
+    r = await client.post("/fleet/simulate", json=body)
+    assert r.status_code == 200
+    drones = r.json()["drones"]
+    assert [d["task"] for d in drones] == ["rack_inspection", "gate_verification", "aisle_patrol"]
+    assert [d["stops"] for d in drones] == [240, 4, 4]
+    assert [d["assigned"] for d in drones] == [240, 4, 4]
+    assert (await client.post("/fleet/simulate", json=body)).json() == r.json()

@@ -11,7 +11,7 @@ from backend.application.mission import Economics, approve, inspect
 from backend.application.planner import LayoutPlanner
 from backend.application.profiles import CATALOG, MODELS
 from backend.application.stock import Adjustment, Scenario, replay, simulate, snapshot
-from backend.domain.fleet import FlightProfile, Tier
+from backend.domain.fleet import FlightProfile, TaskType, Tier
 from backend.domain.inspection import SensorSettings
 from backend.domain.inventory import Action, Movement, StockError, WMSRecord
 from backend.domain.warehouse import LayoutError, WarehouseConfig
@@ -158,6 +158,7 @@ class UnitInput(BaseModel):
     profile: ProfileInput | None = None
     initial_pct: FiniteFloat = Field(default=100, ge=0, le=100)
     enabled: bool = True
+    task: TaskType = "rack_inspection"
 
     @field_validator("model_id")
     @classmethod
@@ -172,7 +173,7 @@ class UnitInput(BaseModel):
             if self.profile
             else MODELS[self.model_id].defaults
         )
-        return DroneSetup(self.model_id, profile, self.initial_pct, self.enabled)
+        return DroneSetup(self.model_id, profile, self.initial_pct, self.enabled, self.task)
 
 
 class FleetRequest(PlanRequest):
@@ -205,6 +206,8 @@ class MissionRequest(StockRequest):
     sensor: SensorInput = Field(default_factory=SensorInput)
     costs: CostInput = Field(default_factory=CostInput)
     mode: Literal["auto", "review", "debug"] = "auto"
+    include_gates: bool = False
+    include_patrol: bool = False
 
 
 class ApprovalRequest(MissionRequest):
@@ -232,6 +235,8 @@ def execute_mission(request: MissionRequest):
             scenario.seed,
             SensorSettings(**request.sensor.model_dump()),
             Economics(**request.costs.model_dump()),
+            request.include_gates,
+            request.include_patrol,
         )
         logger.info(
             "event=mission mode=%s positions=%d readings=%d simulated_s=%.2f",

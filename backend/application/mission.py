@@ -22,7 +22,7 @@ class Economics:
     life_years: int = 3
 
 
-def metrics(planner, latest, truth, costs):
+def metrics(planner, latest, truth, costs, task_checks):
     n = len(latest)
     positives = {k for k, r in latest.items() if r["finding"] not in ("match", "unreadable")}
     actual = set(latest) & truth.keys()
@@ -35,8 +35,14 @@ def metrics(planner, latest, truth, costs):
     drones = []
     assignments = Counter()
     for event in planner.events:
-        if event["state"] == State.PROCESSING and event["reading"] < n:
+        if (
+            event["state"] == State.PROCESSING
+            and event.get("reading") is not None
+            and event["reading"] < n
+        ):
             assignments[event["drone"]] += 1
+    gate_checks = sum(c["task"] == "gate_verification" for c in task_checks)
+    aisle_patrols = sum(c["task"] == "aisle_patrol" for c in task_checks)
     for d in planner.active:
         drones.append(
             dict(
@@ -70,6 +76,8 @@ def metrics(planner, latest, truth, costs):
         positions=n,
         readable=n - unreadable,
         unreadable=unreadable,
+        gate_checks=gate_checks,
+        aisle_patrols=aisle_patrols,
         duration_s=planner.clock.now,
         positions_hour=n / hours,
         consumed_wh=wh,
@@ -99,9 +107,20 @@ def metrics(planner, latest, truth, costs):
     )
 
 
-def inspect(plan, ledger, units, locations, rechecks, seed, sensor, costs):
+def inspect(
+    plan,
+    ledger,
+    units,
+    locations,
+    rechecks,
+    seed,
+    sensor,
+    costs,
+    include_gates=False,
+    include_patrol=False,
+):
     planner = MissionPlanner(plan, units)
-    events = planner.run(locations)
+    events = planner.run(locations, include_gates=include_gates, include_patrol=include_patrol)
     for loc in rechecks:
         if loc not in locations:
             raise StockError("targets")
@@ -111,11 +130,23 @@ def inspect(plan, ledger, units, locations, rechecks, seed, sensor, costs):
     registered = {v.barcode: k for k, v in ledger.wms.slots.items()}
     attempts = Counter()
     readings = []
+    task_checks = []
     latest = {}
     for event in events:
         if event["state"] != State.PROCESSING:
             continue
         key = event["location"]
+        if event["task"] != "rack_inspection":
+            task_checks.append(
+                dict(
+                    location=key,
+                    task=event["task"],
+                    drone=event["drone"],
+                    seq=event["seq"],
+                    at_s=event["at_s"],
+                )
+            )
+            continue
         attempts[key] += 1
         evidence = camera.capture(key, attempts[key])
         observed = reader.decode(evidence)
@@ -154,8 +185,9 @@ def inspect(plan, ledger, units, locations, rechecks, seed, sensor, costs):
         wms_revision=ledger.wms.revision,
         events=events,
         observations=readings,
+        task_checks=task_checks,
         reservations=planner.reservations.intervals,
-        report=metrics(planner, evaluated, ledger.differences(), costs),
+        report=metrics(planner, evaluated, ledger.differences(), costs, task_checks),
     )
 
 
