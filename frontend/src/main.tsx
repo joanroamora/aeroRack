@@ -464,6 +464,7 @@ function App() {
               level={level}
               setLevel={chooseLevel}
               stock={inspecting ? undefined : stock}
+              physicalStock={stock}
               layer={inventory ? layer : "physical"}
               language={language}
               selection={inspecting ? "" : selected}

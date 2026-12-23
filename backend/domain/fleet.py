@@ -1,10 +1,16 @@
-"""Immutable hardware references and independent mutable flight state."""
+"""Immutable hardware references and independent mutable flight, battery and wear state."""
 
 from dataclasses import dataclass, field
 from enum import StrEnum
 from math import dist
 from typing import Literal
 
+from backend.domain.hardware import (
+    CHARGER_EFFICIENCY,
+    HardwareUsage,
+    PowerModel,
+    build_health_report,
+)
 from backend.domain.warehouse import ChargingStation
 
 Tier = Literal["budget", "mid", "advanced"]
@@ -67,20 +73,28 @@ class Battery:
     remaining_wh: float
     consumed_wh: float = 0
     charged_wh: float = 0
+    grid_charged_wh: float = 0
+    temp_c: float = 22.0
+    peak_temp_c: float = 22.0
+    min_voltage_v: float = 0.0
 
     @property
     def percent(self):
         return self.remaining_wh * 100 / self.capacity_wh
 
-    def discharge(self, power_w: float, seconds: float):
-        energy = power_w * seconds / 3600
-        if energy < 0 or energy > self.remaining_wh + 1e-8:
+    def discharge_wh(self, energy_wh: float):
+        if energy_wh < 0 or energy_wh > self.remaining_wh + 1e-6:
             raise ValueError("invalid_discharge")
-        self.remaining_wh = max(0, self.remaining_wh - energy)
-        self.consumed_wh += energy
+        self.remaining_wh = max(0.0, self.remaining_wh - energy_wh)
+        self.consumed_wh += energy_wh
+
+    def discharge(self, power_w: float, seconds: float):
+        self.discharge_wh(power_w * seconds / 3600.0)
 
     def recharge(self):
-        self.charged_wh += self.capacity_wh - self.remaining_wh
+        added = max(0.0, self.capacity_wh - self.remaining_wh)
+        self.charged_wh += added
+        self.grid_charged_wh += added / CHARGER_EFFICIENCY
         self.remaining_wh = self.capacity_wh
 
 
@@ -93,6 +107,11 @@ class Frame:
     location: str = ""
     activity: str = ""
     level: int | None = None
+    power_w: float = 0.0
+    voltage_v: float = 0.0
+    current_a: float = 0.0
+    temp_c: float = 22.0
+    autonomy_s: float = 0.0
 
 
 @dataclass(slots=True)
@@ -105,6 +124,8 @@ class Drone:
     station: ChargingStation | None
     position: Point3D | None
     task: TaskType = "rack_inspection"
+    usage: HardwareUsage = field(default_factory=HardwareUsage)
+    power_model: PowerModel = field(init=False)
     battery: Battery = field(init=False)
     state: State = State.IDLE
     reason: str | None = None
@@ -112,10 +133,40 @@ class Drone:
     wait_s: float = 0
     charge_s: float = 0
     flight_s: float = 0
+    climb_s: float = 0
+    scan_s: float = 0
+    takeoffs: int = 0
+    landings: int = 0
+    captures: int = 0
+    last_power_w: float = 0.0
+    energy_breakdown: dict[str, float] = field(
+        default_factory=lambda: {
+            "cruise": 0.0,
+            "climb": 0.0,
+            "descent": 0.0,
+            "hover": 0.0,
+            "sensors": 0.0,
+        }
+    )
 
     def __post_init__(self):
-        capacity = self.profile.energy_wh
-        self.battery = Battery(capacity, capacity * self.initial_pct / 100)
+        self.power_model = PowerModel(
+            self.profile.energy_wh,
+            self.profile.endurance_min,
+            self.profile.charge_min,
+            self.profile.speed_m_s,
+            self.profile.climb_m_s,
+            self.usage,
+        )
+        capacity = self.power_model.effective_capacity_wh
+        ocv, _ = self.power_model.pack_electrical(self.initial_pct, 0.0)
+        self.battery = Battery(
+            capacity,
+            capacity * self.initial_pct / 100.0,
+            temp_c=self.usage.ambient_c,
+            peak_temp_c=self.usage.ambient_c,
+            min_voltage_v=ocv,
+        )
 
     def change(
         self,
@@ -124,8 +175,14 @@ class Drone:
         location: str = "",
         activity: str = "",
         level: int | None = None,
+        power_w: float | None = None,
     ):
         self.state = state
+        active_w = self.last_power_w if power_w is None else power_w
+        if state in (State.IDLE, State.QUEUED, State.WAITING, State.BLOCKED, State.ASSIGNED):
+            active_w = 0.0
+        voltage_v, current_a = self.power_model.pack_electrical(self.battery.percent, active_w)
+        self.battery.min_voltage_v = min(self.battery.min_voltage_v, voltage_v)
         self.frames.append(
             Frame(
                 round(at_s, 6),
@@ -135,6 +192,11 @@ class Drone:
                 location,
                 activity,
                 level,
+                round(active_w, 2),
+                round(voltage_v, 2),
+                round(current_a, 2),
+                round(self.battery.temp_c, 2),
+                round(self.available_seconds(), 2),
             )
         )
 
@@ -142,11 +204,72 @@ class Drone:
         horizontal = dist(start[:2], end[:2]) / self.profile.speed_m_s
         return horizontal + abs(start[2] - end[2]) / self.profile.climb_m_s
 
-    def available_seconds(self):
-        margin = self.battery.remaining_wh - self.profile.energy_wh * self.profile.reserve_pct / 100
-        return margin * 3600 / self.profile.power_w
+    def leg_energy_wh(
+        self, start: Point3D, end: Point3D, duration_s: float | None = None, activity: str = ""
+    ) -> float:
+        dt = self.leg_time(start, end) if duration_s is None else duration_s
+        energy, _, _ = self.power_model.leg_energy(start, end, dt, activity)
+        return energy
 
-    def fly(self, destination: Point3D, duration: float):
-        self.battery.discharge(self.profile.power_w, duration)
+    def available_energy_wh(self) -> float:
+        reserve_wh = self.battery.capacity_wh * self.profile.reserve_pct / 100.0
+        return max(0.0, self.battery.remaining_wh - reserve_wh)
+
+    def full_usable_energy_wh(self) -> float:
+        return self.battery.capacity_wh * (1.0 - self.profile.reserve_pct / 100.0)
+
+    def available_seconds(self) -> float:
+        return self.available_energy_wh() * 3600.0 / self.power_model.hover_w
+
+    def charge_duration_s(self) -> float:
+        return self.power_model.cc_cv_charge_seconds(self.battery.percent)
+
+    def apply_charge_thermal(self, seconds: float):
+        self.battery.temp_c = self.power_model.next_temperature(
+            self.battery.temp_c, seconds, 0.0, charging=True
+        )
+        self.battery.peak_temp_c = max(self.battery.peak_temp_c, self.battery.temp_c)
+
+    def cool_on_ground(self, seconds: float):
+        self.battery.temp_c = self.power_model.next_temperature(
+            self.battery.temp_c, seconds, 0.0, charging=False
+        )
+
+    def fly(self, destination: Point3D, duration: float, activity: str = ""):
+        start = self.position if self.position is not None else destination
+        energy_wh, avg_w, breakdown = self.power_model.leg_energy(
+            start, destination, duration, activity
+        )
+        self.battery.discharge_wh(energy_wh)
+        self.last_power_w = avg_w
+        self.battery.temp_c = self.power_model.next_temperature(
+            self.battery.temp_c, duration, avg_w, charging=False
+        )
+        self.battery.peak_temp_c = max(self.battery.peak_temp_c, self.battery.temp_c)
+        voltage_v, _ = self.power_model.pack_electrical(self.battery.percent, avg_w)
+        self.battery.min_voltage_v = min(self.battery.min_voltage_v, voltage_v)
+        for key, value in breakdown.items():
+            self.energy_breakdown[key] += value
+        if destination[2] > start[2] + 1e-6:
+            self.climb_s += abs(destination[2] - start[2]) / self.profile.climb_m_s
+        if activity in ("scanning", "inspecting", "verifying"):
+            self.scan_s += duration
         self.flight_s += duration
         self.position = destination
+
+    def health_report(self) -> dict:
+        return build_health_report(
+            self.power_model,
+            self.flight_s,
+            self.climb_s,
+            self.scan_s,
+            self.takeoffs,
+            self.landings,
+            self.captures,
+            self.battery.consumed_wh,
+            self.battery.charged_wh,
+            self.battery.grid_charged_wh,
+            self.battery.peak_temp_c,
+            self.battery.min_voltage_v,
+            self.energy_breakdown,
+        )

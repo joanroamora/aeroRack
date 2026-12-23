@@ -12,6 +12,7 @@ from backend.application.planner import LayoutPlanner
 from backend.application.profiles import CATALOG, MODELS
 from backend.application.stock import Adjustment, Scenario, replay, simulate, snapshot
 from backend.domain.fleet import FlightProfile, TaskType, Tier
+from backend.domain.hardware import HardwareUsage
 from backend.domain.inspection import SensorSettings
 from backend.domain.inventory import Action, Movement, StockError, WMSRecord
 from backend.domain.warehouse import LayoutError, WarehouseConfig
@@ -152,6 +153,15 @@ class ProfileInput(BaseModel):
     scenario_tier: Tier | None = None
 
 
+class UsageInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    battery_cycles: int = Field(default=0, ge=0, le=2000)
+    flight_hours: FiniteFloat = Field(default=0.0, ge=0, le=10000)
+    propeller_hours: FiniteFloat = Field(default=0.0, ge=0, le=2000)
+    sensor_hours: FiniteFloat = Field(default=0.0, ge=0, le=10000)
+    ambient_c: FiniteFloat = Field(default=22.0, ge=-10, le=50)
+
+
 class UnitInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     model_id: str
@@ -159,6 +169,7 @@ class UnitInput(BaseModel):
     initial_pct: FiniteFloat = Field(default=100, ge=0, le=100)
     enabled: bool = True
     task: TaskType = "rack_inspection"
+    usage: UsageInput | None = None
 
     @field_validator("model_id")
     @classmethod
@@ -173,7 +184,8 @@ class UnitInput(BaseModel):
             if self.profile
             else MODELS[self.model_id].defaults
         )
-        return DroneSetup(self.model_id, profile, self.initial_pct, self.enabled, self.task)
+        usage = HardwareUsage(**self.usage.model_dump()) if self.usage else HardwareUsage()
+        return DroneSetup(self.model_id, profile, self.initial_pct, self.enabled, self.task, usage)
 
 
 class FleetRequest(PlanRequest):

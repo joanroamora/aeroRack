@@ -36,6 +36,8 @@ class Leg:
     zone: int
     task: TaskType = "rack_inspection"
     target_level: int | None = None
+    energy_wh: float = 0.0
+    power_w: float = 0.0
 
 
 def leg_spans(legs: list[Leg]) -> list[tuple[int, float, float]]:
@@ -176,11 +178,16 @@ class MissionPlanner(Fleet):
         state: State,
         t: Target,
     ) -> list[Leg]:
-        return [
-            Leg(state, end, dt, t.location, zone, t.task, t.level)
-            for start, end, zone in segments
-            if (dt := drone.leg_time(start, end)) > 0
-        ]
+        activity = state.lower()
+        result = []
+        for start, end, zone in segments:
+            dt = drone.leg_time(start, end)
+            if dt > 0:
+                energy_wh, avg_w, _ = drone.power_model.leg_energy(start, end, dt, activity)
+                result.append(
+                    Leg(state, end, dt, t.location, zone, t.task, t.level, energy_wh, avg_w)
+                )
+        return result
 
     def approach_legs(self, drone: Drone, t: Target) -> tuple[list[Leg], Point3D]:
         home = self.bases[drone.id]
@@ -233,17 +240,67 @@ class MissionPlanner(Fleet):
         if t.task == "aisle_patrol" and t.sweep_end is not None:
             far_end = t.sweep_end if start_pos == t.position else t.position
             sweep_s = drone.leg_time(start_pos, far_end)
-            legs = []
-            if sweep_s > 0:
-                legs.append(Leg(State.SCANNING, far_end, sweep_s, t.location, t.aisle, t.task))
-            else:
-                legs.append(Leg(State.SCANNING, far_end, SCAN_S, t.location, t.aisle, t.task))
-            legs.append(Leg(State.PROCESSING, far_end, PROCESS_S, t.location, t.aisle, t.task))
-            return legs, far_end
+            dt = sweep_s if sweep_s > 0 else SCAN_S
+            scan_wh, scan_w, _ = drone.power_model.leg_energy(start_pos, far_end, dt, "patrolling")
+            proc_wh, proc_w, _ = drone.power_model.leg_energy(
+                far_end, far_end, PROCESS_S, "processing"
+            )
+            return (
+                [
+                    Leg(
+                        State.SCANNING,
+                        far_end,
+                        dt,
+                        t.location,
+                        t.aisle,
+                        t.task,
+                        None,
+                        scan_wh,
+                        scan_w,
+                    ),
+                    Leg(
+                        State.PROCESSING,
+                        far_end,
+                        PROCESS_S,
+                        t.location,
+                        t.aisle,
+                        t.task,
+                        None,
+                        proc_wh,
+                        proc_w,
+                    ),
+                ],
+                far_end,
+            )
+        scan_act = "verifying" if t.task == "gate_verification" else "scanning"
+        scan_wh, scan_w, _ = drone.power_model.leg_energy(start_pos, start_pos, SCAN_S, scan_act)
+        proc_wh, proc_w, _ = drone.power_model.leg_energy(
+            start_pos, start_pos, PROCESS_S, "processing"
+        )
         return (
             [
-                Leg(State.SCANNING, start_pos, SCAN_S, t.location, t.aisle, t.task, t.level),
-                Leg(State.PROCESSING, start_pos, PROCESS_S, t.location, t.aisle, t.task, t.level),
+                Leg(
+                    State.SCANNING,
+                    start_pos,
+                    SCAN_S,
+                    t.location,
+                    t.aisle,
+                    t.task,
+                    t.level,
+                    scan_wh,
+                    scan_w,
+                ),
+                Leg(
+                    State.PROCESSING,
+                    start_pos,
+                    PROCESS_S,
+                    t.location,
+                    t.aisle,
+                    t.task,
+                    t.level,
+                    proc_wh,
+                    proc_w,
+                ),
             ],
             start_pos,
         )
@@ -442,16 +499,26 @@ class MissionPlanner(Fleet):
                 v, along = c.axes(*t.position[:2])
                 u, base = c.axes(*self.bases[d.id][:2])
                 horizontal = abs(u - v) + base - along
-                one_way = horizontal / d.profile.speed_m_s + t.position[2] / d.profile.climb_m_s
-                seconds = 2 * one_way + SCAN_S + PROCESS_S
+                t_h = horizontal / d.profile.speed_m_s
+                t_v = t.position[2] / d.profile.climb_m_s
+                seconds = 2 * (t_h + t_v) + SCAN_S + PROCESS_S
+                pm = d.power_model
+                energy_wh = (
+                    2 * t_h * pm.cruise_w
+                    + t_v * (pm.climb_w + pm.descent_w)
+                    + SCAN_S * (pm.hover_w + pm.sensor_extra_w)
+                    + PROCESS_S * (pm.hover_w + pm.compute_extra_w)
+                ) / 3600.0
             else:
                 out_legs, start_pos = self.approach_legs(d, t)
                 work, end_pos = self.work_legs(d, t, start_pos)
                 back = self.return_legs_from(d, end_pos, t)
-                seconds = sum(leg.seconds for leg in (*out_legs, *work, *back))
-            if seconds <= d.available_seconds() + 1e-8:
+                all_legs = (*out_legs, *work, *back)
+                seconds = sum(leg.seconds for leg in all_legs)
+                energy_wh = sum(leg.energy_wh for leg in all_legs)
+            if energy_wh <= d.available_energy_wh() + 1e-7:
                 ready[d.id] = seconds
-            if seconds <= d.profile.endurance_min * 60 * (1 - d.profile.reserve_pct / 100) + 1e-8:
+            if energy_wh <= d.full_usable_energy_wh() + 1e-7:
                 reachable[d.id] = seconds
         if not reachable:
             raise StockError("insufficient_range", t.location)
@@ -501,8 +568,9 @@ class MissionPlanner(Fleet):
         legs: list[Leg] = []
         previous: Target | None = None
         prev_pos: Point3D | None = None
-        elapsed = 0.0
+        energy_used = 0.0
         back: list[Leg] = []
+        available_wh = drone.available_energy_wh()
         for t in pending:
             if previous is None:
                 approach, start_pos = self.approach_legs(drone, t)
@@ -511,12 +579,13 @@ class MissionPlanner(Fleet):
                 approach, start_pos = self.between_legs(drone, prev_pos, previous, t)
             work, end_pos = self.work_legs(drone, t, start_pos)
             home = self.return_legs_from(drone, end_pos, t)
-            cost = sum(leg.seconds for leg in approach) + sum(leg.seconds for leg in work)
-            if elapsed + cost + sum(leg.seconds for leg in home) > drone.available_seconds() + 1e-8:
+            cost_wh = sum(leg.energy_wh for leg in approach) + sum(leg.energy_wh for leg in work)
+            home_wh = sum(leg.energy_wh for leg in home)
+            if energy_used + cost_wh + home_wh > available_wh + 1e-7:
                 break
             legs.extend(approach)
             legs.extend(work)
-            elapsed += cost
+            energy_used += cost_wh
             previous = t
             prev_pos = end_pos
             back = home
@@ -533,11 +602,12 @@ class MissionPlanner(Fleet):
         location: str = "",
         task: TaskType = "rack_inspection",
         target_level: int | None = None,
+        power_w: float | None = None,
     ):
         before = d.state
         before_pct = d.frames[-1].pct if d.frames else d.initial_pct
         level = target_level if location and state != State.RETURNING else None
-        d.change(self.clock.now, state, location, state.lower(), level)
+        d.change(self.clock.now, state, location, state.lower(), level, power_w)
         frame = d.frames[-1]
         self.events.append(
             dict(
@@ -552,26 +622,40 @@ class MissionPlanner(Fleet):
                 location=location,
                 task=task,
                 target_level=level,
+                power_w=frame.power_w,
+                voltage_v=frame.voltage_v,
+                current_a=frame.current_a,
+                temp_c=frame.temp_c,
+                soh_pct=round(d.power_model.soh_pct, 2),
+                autonomy_s=frame.autonomy_s,
             )
         )
 
     def charge(self, d: Drone, target: Target):
         arrival = self.clock.now
-        self.emit(d, State.QUEUED, target.location, target.task, target.level)
+        self.emit(d, State.QUEUED, target.location, target.task, target.level, 0.0)
         assert d.station is not None
         with self.ports[d.station.id].request() as port:
             yield port
-            d.wait_s += self.clock.now - arrival
-            self.emit(d, State.CHARGING, target.location, target.task, target.level)
-            seconds = d.profile.charge_min * 60 * (1 - d.battery.percent / 100)
+            wait = self.clock.now - arrival
+            d.wait_s += wait
+            d.cool_on_ground(wait)
+            seconds = d.charge_duration_s()
+            charge_w = (
+                (d.battery.capacity_wh - d.battery.remaining_wh) * 3600.0 / seconds
+                if seconds > 0
+                else 0.0
+            )
+            self.emit(d, State.CHARGING, target.location, target.task, target.level, charge_w)
             d.charge_s += seconds
             yield self.clock.timeout(seconds)
+            d.apply_charge_thermal(seconds)
             d.battery.recharge()
 
     def fly_jobs(self, d: Drone, pending: deque[Target]):
         if not pending:
             return
-        self.emit(d, State.ASSIGNED, pending[0].location, pending[0].task, pending[0].level)
+        self.emit(d, State.ASSIGNED, pending[0].location, pending[0].task, pending[0].level, 0.0)
         while pending:
             legs, start = self.sortie(d, pending)
             if not legs:
@@ -581,17 +665,30 @@ class MissionPlanner(Fleet):
                 continue
             delay = start - self.clock.now
             if delay > 0:
-                self.emit(d, State.WAITING, pending[0].location, pending[0].task, pending[0].level)
+                self.emit(
+                    d, State.WAITING, pending[0].location, pending[0].task, pending[0].level, 0.0
+                )
                 d.wait_s += delay
+                d.cool_on_ground(delay)
                 yield self.clock.timeout(delay)
+            d.takeoffs += 1
             for leg in legs:
-                self.emit(d, leg.state, leg.location, leg.task, leg.target_level)
+                activity = (
+                    "verifying"
+                    if leg.state == State.SCANNING and leg.task == "gate_verification"
+                    else "patrolling"
+                    if leg.state == State.SCANNING and leg.task == "aisle_patrol"
+                    else leg.state.lower()
+                )
+                self.emit(d, leg.state, leg.location, leg.task, leg.target_level, leg.power_w)
                 yield self.clock.timeout(leg.seconds)
-                d.fly(leg.end, leg.seconds)
+                d.fly(leg.end, leg.seconds, activity)
                 if leg.state == State.PROCESSING:
                     pending.popleft()
                     self.visits[d.id] += 1
-            self.emit(d, State.IDLE)
+                    d.captures += 1
+            d.landings += 1
+            self.emit(d, State.IDLE, power_w=0.0)
 
     def run(
         self,

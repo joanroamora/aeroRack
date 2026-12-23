@@ -3,6 +3,69 @@ import type { Language, Moves, Plan } from "../model"
 
 type XYZ = [number, number, number]
 export type TaskType = "rack_inspection" | "gate_verification" | "aisle_patrol"
+export type HealthStatus = "optimal" | "watch" | "service" | "replace"
+export type HardwareUsage = {
+  battery_cycles: number
+  flight_hours: number
+  propeller_hours: number
+  sensor_hours: number
+  ambient_c: number
+}
+export const defaultUsage: HardwareUsage = {
+  battery_cycles: 0,
+  flight_hours: 0,
+  propeller_hours: 0,
+  sensor_hours: 0,
+  ambient_c: 22,
+}
+export type ComponentHealth = {
+  id: "battery" | "motors" | "propellers" | "esc" | "optics" | "airframe"
+  health_pct: number
+  status: HealthStatus
+  used: number
+  delta: number
+  rated: number
+  remaining: number
+  unit: "cycles" | "hours"
+  note_value: number
+}
+export type HealthReport = {
+  overall_pct: number
+  status: HealthStatus
+  soh_pct: number
+  nominal_wh: number
+  effective_wh: number
+  internal_resistance_mohm: number
+  cells: number
+  ambient_c: number
+  peak_temp_c: number
+  min_voltage_v: number
+  autonomy_impact_pct: number
+  grid_charged_wh: number
+  charger_efficiency: number
+  recommendation:
+    | "none"
+    | "inspect_props"
+    | "service_motors"
+    | "replace_battery"
+    | "calibrate_optics"
+    | "thermal_caution"
+  power_profile_w: {
+    hover: number
+    cruise: number
+    climb: number
+    descent: number
+    sensor_extra: number
+  }
+  energy_breakdown_wh: {
+    cruise: number
+    climb: number
+    descent: number
+    hover: number
+    sensors: number
+  }
+  components: ComponentHealth[]
+}
 export type Settings = {
   energy_wh: number
   endurance_min: number
@@ -34,6 +97,7 @@ export type Setup = {
   initial_pct: number
   enabled: boolean
   task: TaskType
+  usage: HardwareUsage
 }
 export type Frame = {
   at_s: number
@@ -43,6 +107,11 @@ export type Frame = {
   location?: string
   activity?: string
   level?: number | null
+  power_w?: number
+  voltage_v?: number
+  current_a?: number
+  temp_c?: number
+  autonomy_s?: number
 }
 type Result = {
   id: string
@@ -54,15 +123,17 @@ type Result = {
   reason: null | "low_start" | "no_station" | "no_gates" | "insufficient_range" | "reserve_reached"
   consumed_wh: number
   charged_wh: number
+  grid_charged_wh?: number
   wait_s: number
   charge_s: number
   flight_s: number
+  health?: HealthReport
   frames: Frame[]
 }
 type Trial = { version: number; duration_s: number; drones: Result[] }
 
 export function elapsed(seconds: number) {
-  const n = Math.floor(seconds)
+  const n = Math.max(0, Math.floor(seconds))
   return [Math.floor(n / 3600), Math.floor(n / 60) % 60, n % 60]
     .map((i) => String(i).padStart(2, "0"))
     .join(":")
@@ -88,6 +159,8 @@ function sample(frames: Frame[], seconds: number): Frame {
     b = frames[i]
   const fraction = (seconds - a.at_s) / (b.at_s - a.at_s)
   const mix = (x: number, y: number) => x + (y - x) * fraction
+  const mixOpt = (x?: number, y?: number) =>
+    x !== undefined && y !== undefined ? mix(x, y) : x
   const start = a.position,
     end = b.position
   return {
@@ -95,6 +168,11 @@ function sample(frames: Frame[], seconds: number): Frame {
     pct: mix(a.pct, b.pct),
     position:
       start && end ? [mix(start[0], end[0]), mix(start[1], end[1]), mix(start[2], end[2])] : null,
+    power_w: a.power_w,
+    voltage_v: mixOpt(a.voltage_v, b.voltage_v),
+    current_a: mixOpt(a.current_a, b.current_a),
+    temp_c: mixOpt(a.temp_c, b.temp_c),
+    autonomy_s: mixOpt(a.autonomy_s, b.autonomy_s),
   }
 }
 
@@ -168,6 +246,7 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
           initial_pct: 100,
           enabled: true,
           task: defaultTask(),
+          usage: { ...defaultUsage },
         }
       )
     },
@@ -176,15 +255,16 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
     clear()
     configure(drones.map((d, i) => (i === selected ? { ...d, ...changes } : d)))
   }
-  async function run() {
+  async function run(override?: Setup[]) {
     if (!plan || busy) return false
+    const payload = override ?? drones
     wait(true)
     clear()
     try {
       const response = await fetch("/api/fleet/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: plan.config, moves, drones }),
+        body: JSON.stringify({ config: plan.config, moves, drones: payload }),
         signal: AbortSignal.timeout(15000),
       })
       if (!response.ok) throw Error()
@@ -211,6 +291,8 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
       location: station?.id ?? "",
       activity: r || !d.enabled ? "idle" : "blocked",
       level: null,
+      power_w: 0,
+      temp_c: d.usage.ambient_c,
     }
     return {
       id: result?.id ?? "D" + String(i + 1).padStart(2, "0"),

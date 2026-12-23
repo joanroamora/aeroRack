@@ -256,6 +256,255 @@
   color: #314868;
   font-weight: 560;
 }
+.flightStatus .elecInline {
+  font-size: 11px;
+  color: #355070;
+}
+.healthTrigger {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 9px 11px;
+}
+.healthTrigger strong {
+  margin-left: auto;
+}
+.healthBadge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.healthBadge.optimal {
+  background: #e1f8ee;
+  color: #0b6b4b;
+}
+.healthBadge.watch {
+  background: #fff3d6;
+  color: #8c5206;
+}
+.healthBadge.service {
+  background: #ffe6d5;
+  color: #9e3d0c;
+}
+.healthBadge.replace {
+  background: #fde2e6;
+  color: #9d172c;
+}
+.healthModal {
+  width: min(860px, 95vw);
+  max-height: 90dvh;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  color: #172841;
+  box-shadow: 0 20px 60px #0a163c48;
+  font-variant-numeric: tabular-nums;
+}
+.healthModal::backdrop {
+  background: #12274382;
+}
+.healthHead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.healthHead h2 {
+  font-size: 16px;
+}
+.healthHead p {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.healthHead .healthBadge {
+  margin-left: auto;
+}
+.healthBody {
+  padding: 18px 20px 24px;
+  display: grid;
+  gap: 16px;
+}
+.healthCard {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+.healthCard h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.healthCard h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.presetRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.usageGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.healthActions {
+  display: flex;
+  justify-content: flex-end;
+}
+.healthActions .primary {
+  width: auto;
+  height: 36px;
+  padding: 0 16px;
+}
+.healthNotice {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 14px;
+  border-radius: 8px;
+  background: #f4f7fb;
+}
+.healthRec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 560;
+}
+.healthRec.optimal {
+  background: #edf9f3;
+  color: #0d6648;
+}
+.healthRec.watch {
+  background: #fff6e0;
+  color: #824d06;
+}
+.healthRec.service {
+  background: #fff0e4;
+  color: #93390c;
+}
+.healthRec.replace {
+  background: #fee9ec;
+  color: #93182b;
+}
+.elecGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.elecGrid div {
+  background: #f3f7fc;
+  padding: 10px;
+  border-radius: 8px;
+}
+.elecGrid dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+.elecGrid dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 660;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.elecGrid small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.breakdownSplit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.pillList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+}
+.pillList span {
+  background: #eef3fa;
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: #364a65;
+}
+.compGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.compItem {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 7px;
+}
+.compHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.compBar {
+  height: 7px;
+  border-radius: 99px;
+  background: #e9eff7;
+  overflow: hidden;
+}
+.compBar div {
+  height: 100%;
+  border-radius: 99px;
+}
+.compItem.optimal .compBar div {
+  background: #12a87a;
+}
+.compItem.watch .compBar div {
+  background: #e09c1f;
+}
+.compItem.service .compBar div {
+  background: #e66b22;
+}
+.compItem.replace .compBar div {
+  background: #d92d46;
+}
+.compMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+@media (max-width: 720px) {
+  .usageGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .elecGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .breakdownSplit,
+  .compGrid {
+    grid-template-columns: 1fr;
+  }
+}
 .flightStatus span {
   color: var(--muted);
   gap: 6px;

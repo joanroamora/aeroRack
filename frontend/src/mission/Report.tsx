@@ -185,6 +185,7 @@ export function Report({ m, unit, language }: Common) {
                   t.wait,
                   t.energy,
                   t.utilization,
+                  language === "es" ? "Salud HW" : "HW Health",
                 ].map((k) => (
                   <th key={k}>{k}</th>
                 ))}
@@ -203,6 +204,11 @@ export function Report({ m, unit, language }: Common) {
                   <td>{elapsed(d.wait_s)}</td>
                   <td>{number(d.consumed_wh)} Wh</td>
                   <td>{pct(d.utilization)}</td>
+                  <td>
+                    {d.health
+                      ? `${d.health.overall_pct.toFixed(0)}% · SoH ${d.health.soh_pct.toFixed(0)}%`
+                      : "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>
