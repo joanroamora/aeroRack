@@ -1,6 +1,8 @@
-import { BatteryCharging, Drone, ExternalLink, Play, RotateCcw } from "lucide-react"
+import { useState } from "react"
+import { BatteryCharging, Drone, ExternalLink, Play, RotateCcw, Wrench } from "lucide-react"
 import { display, fromMetric, toMetric, type Unit, type Language } from "../model"
 import { levelPalette } from "../rendering/levels"
+import { HealthModal } from "./HealthModal"
 import {
   elapsed,
   formatLocation,
@@ -80,11 +82,18 @@ function Published({
     </details>
   )
 }
-function Editor({ fleet: f, unit, language, gates }: Props & { gates: number }) {
+function Editor({
+  fleet: f,
+  unit,
+  language,
+  gates,
+  openHealth,
+}: Props & { gates: number; openHealth: () => void }) {
   const t = fleetText[language]
   const { setup, model, result, id } = f.rows[f.selected]
   const p = setup.profile
   const power = (p.energy_wh * 60) / p.endurance_min
+  const health = result?.health
   function field(key: keyof typeof limits) {
     const [lo, hi, label] = limits[key]
     const speed = label === "m/s"
@@ -194,6 +203,15 @@ function Editor({ fleet: f, unit, language, gates }: Props & { gates: number }) 
         />
         {t.enabled}
       </label>
+      <button type="button" className="secondary healthTrigger" onClick={openHealth}>
+        <Wrench size={15} />
+        <span>{t.healthButton}</span>
+        {health && (
+          <strong className={"healthBadge " + health.status}>
+            {health.overall_pct.toFixed(0)}%
+          </strong>
+        )}
+      </button>
       <Published model={model} language={language} unit={unit} />
       <div>
         <h3>{t.settings}</h3>
@@ -240,14 +258,16 @@ export function FleetPanel({
   gates,
 }: Props & { pending: boolean; close: () => void; ports: number; gates: number }) {
   const t = fleetText[language]
+  const [showHealth, setShowHealth] = useState(false)
   return (
-    <form
-      className="sidebar fleetPane"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        if (await f.run()) close()
-      }}
-    >
+    <>
+      <form
+        className="sidebar fleetPane"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (await f.run()) close()
+        }}
+      >
       <div className="settingsTitle">
         <Drone size={20} />
         <h2>{t.cycle}</h2>
@@ -318,7 +338,13 @@ export function FleetPanel({
                 })}
               </div>
               <fieldset disabled={f.busy}>
-                <Editor fleet={f} unit={unit} language={language} gates={gates} />
+                <Editor
+                  fleet={f}
+                  unit={unit}
+                  language={language}
+                  gates={gates}
+                  openHealth={() => setShowHealth(true)}
+                />
               </fieldset>
             </>
           )}
@@ -334,6 +360,8 @@ export function FleetPanel({
         </button>
       </div>
     </form>
+    {showHealth && <HealthModal fleet={f} language={language} onClose={() => setShowHealth(false)} />}
+    </>
   )
 }
 export function Status({ fleet: f, unit, language, ports }: Props & { ports: number }) {
@@ -361,6 +389,12 @@ export function Status({ fleet: f, unit, language, ports }: Props & { ports: num
       )}
       {loc && <code className="taskLoc">{loc}</code>}
       <span>{Math.round(frame.pct)}%</span>
+      {frame.power_w !== undefined && frame.power_w > 0 && (
+        <span className="elecInline">
+          {Math.round(frame.power_w)} W · {(frame.voltage_v ?? 0).toFixed(1)} V ·{" "}
+          {(frame.temp_c ?? 22).toFixed(0)} °C
+        </span>
+      )}
       {frame.position && (
         <span>
           {t.altitude} {display(frame.position[2], unit)} {unit}

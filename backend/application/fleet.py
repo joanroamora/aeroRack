@@ -1,6 +1,6 @@
 """One reproducible task-driven energy cycle per enabled drone. No overlap or redundant passes."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from itertools import pairwise
 from typing import Literal
 
@@ -8,6 +8,7 @@ import simpy
 
 from backend.application.planner import SERVICE
 from backend.domain.fleet import Drone, FlightProfile, Point3D, State, TaskType
+from backend.domain.hardware import HardwareUsage
 from backend.domain.warehouse import Warehouse
 
 STRIP_OFFSET = 0.4
@@ -20,6 +21,7 @@ class DroneSetup:
     initial_pct: float = 100
     enabled: bool = True
     task: TaskType = "rack_inspection"
+    usage: HardwareUsage = field(default_factory=HardwareUsage)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +78,7 @@ class Fleet:
                     base,
                     origin,
                     setup.task,
+                    setup.usage,
                 )
             )
 
@@ -146,7 +149,6 @@ class FleetTrial(Fleet):
             if drone.enabled:
                 by_task[drone.task].append(drone)
 
-        # Partition rack inspection by whole aisles when possible, else by disjoint slot slices.
         rack_peers = by_task["rack_inspection"]
         if rack_peers:
             all_aisles = list(range(1, aisle_count + 1))
@@ -159,7 +161,6 @@ class FleetTrial(Fleet):
                 for idx, drone in enumerate(rack_peers):
                     result[drone.id] = slice_contiguous(all_stops, idx, len(rack_peers))
 
-        # Partition gates disjointly across gate_verification drones (one pass per gate).
         gate_peers = by_task["gate_verification"]
         if gate_peers and self.plan.gates:
             gate_stops = []
@@ -182,7 +183,6 @@ class FleetTrial(Fleet):
             for idx, drone in enumerate(gate_peers):
                 result[drone.id] = slice_contiguous(gate_stops, idx, len(gate_peers))
 
-        # Partition aisles disjointly across aisle_patrol drones (one serpentine pass per aisle).
         patrol_peers = by_task["aisle_patrol"]
         if patrol_peers:
             all_aisles = list(range(1, aisle_count + 1))
@@ -215,8 +215,8 @@ class FleetTrial(Fleet):
     def nearest_aisle_cross(self, target_u: float) -> float:
         return min(self.aisle_centers, key=lambda x: abs(x - target_u))
 
-    def path_time(self, drone: Drone, waypoints: list[Point3D]) -> float:
-        return sum(drone.leg_time(a, b) for a, b in pairwise(waypoints))
+    def path_energy_wh(self, drone: Drone, waypoints: list[Point3D], activity: str = "") -> float:
+        return sum(drone.leg_energy_wh(a, b, activity=activity) for a, b in pairwise(waypoints))
 
     def to_first(self, origin: Point3D, first: Stop) -> list[Point3D]:
         c = self.plan.config
@@ -312,7 +312,6 @@ class FleetTrial(Fleet):
             center = self.aisle_centers[a.aisle - 1]
             middle = c.axes(center, along_a)
             return compact([pos_a, (*middle, z_a), (*middle, z_b), b.position])
-        # Transition between two different aisles through the closer service corridor.
         bot_edge, top_edge = self.length - SERVICE, SERVICE
         use_bottom = (bot_edge - along_a) + (bot_edge - along_b) <= (along_a - top_edge) + (
             along_b - top_edge
@@ -331,10 +330,15 @@ class FleetTrial(Fleet):
             ]
         )
 
-    def stop_work_time(self, drone: Drone, stop: Stop) -> tuple[float, Point3D]:
+    def stop_work_energy_wh(self, drone: Drone, stop: Stop) -> tuple[float, Point3D]:
+        energy = 0.0
+        end_pos = stop.position
         if stop.sweep_end is not None:
-            return drone.leg_time(stop.position, stop.sweep_end) + stop.dwell_s, stop.sweep_end
-        return stop.dwell_s, stop.position
+            energy += drone.leg_energy_wh(stop.position, stop.sweep_end, activity=stop.activity)
+            end_pos = stop.sweep_end
+        if stop.dwell_s > 0:
+            energy += drone.leg_energy_wh(end_pos, end_pos, stop.dwell_s, activity=stop.activity)
+        return energy, end_pos
 
     def travel(
         self,
@@ -349,9 +353,10 @@ class FleetTrial(Fleet):
         for start, end in pairwise(waypoints):
             duration = drone.leg_time(start, end)
             if duration > 0:
-                drone.change(at_s, state, location, activity, level)
+                _, avg_w, _ = drone.power_model.leg_energy(start, end, duration, activity)
+                drone.change(at_s, state, location, activity, level, avg_w)
                 at_s += duration
-                drone.fly(end, duration)
+                drone.fly(end, duration, activity)
         return at_s
 
     def execute_stop(self, drone: Drone, stop: Stop, at_s: float) -> tuple[float, Point3D]:
@@ -369,43 +374,47 @@ class FleetTrial(Fleet):
         else:
             end_pos = stop.position
         if stop.dwell_s > 0:
-            drone.change(at_s, State.FLYING, stop.location, stop.activity, stop.level)
-            drone.fly(end_pos, stop.dwell_s)
+            _, avg_w, _ = drone.power_model.leg_energy(
+                end_pos, end_pos, stop.dwell_s, stop.activity
+            )
+            drone.change(at_s, State.FLYING, stop.location, stop.activity, stop.level, avg_w)
+            drone.fly(end_pos, stop.dwell_s, stop.activity)
             at_s += stop.dwell_s
         self.stops_done[drone.id] += 1
+        drone.captures += 1
         return at_s, end_pos
 
     def cycle(self, drone: Drone):
         if not drone.enabled:
-            drone.change(0, State.IDLE, drone.station.id if drone.station else "", "idle")
+            drone.change(0, State.IDLE, drone.station.id if drone.station else "", "idle", None, 0)
             return
         if drone.station is None:
             drone.reason = "no_station"
-            drone.change(0, State.BLOCKED, "", "blocked")
+            drone.change(0, State.BLOCKED, "", "blocked", None, 0)
             return
         stops = self.assignments[drone.id]
         if not stops:
             if drone.task == "gate_verification" and not self.plan.gates:
                 drone.reason = "no_gates"
-                drone.change(0, State.BLOCKED, drone.station.id, "blocked")
+                drone.change(0, State.BLOCKED, drone.station.id, "blocked", None, 0)
             else:
-                drone.change(0, State.IDLE, drone.station.id, "idle")
+                drone.change(0, State.IDLE, drone.station.id, "idle", None, 0)
             return
         origin = drone.position
         assert origin is not None
         first = stops[0]
         out_path = self.to_first(origin, first)
-        first_work_t, first_end = self.stop_work_time(drone, first)
+        out_wh = self.path_energy_wh(drone, out_path, "transit")
+        first_work_wh, first_end = self.stop_work_energy_wh(drone, first)
         first_ret = self.to_base(first_end, first, origin)
-        out_t = self.path_time(drone, out_path)
-        first_ret_t = self.path_time(drone, first_ret)
-        usable_full = drone.profile.endurance_min * 60 * (1 - drone.profile.reserve_pct / 100)
-        if usable_full < out_t + first_work_t + first_ret_t - 1e-8:
+        first_ret_wh = self.path_energy_wh(drone, first_ret, "returning")
+
+        if drone.full_usable_energy_wh() < out_wh + first_work_wh + first_ret_wh - 1e-7:
             drone.reason = "insufficient_range"
-            drone.change(0, State.BLOCKED, drone.station.id, "blocked")
+            drone.change(0, State.BLOCKED, drone.station.id, "blocked", None, 0)
             return
-        available = drone.available_seconds()
-        if available >= out_t + first_work_t + first_ret_t - 1e-8:
+        if drone.available_energy_wh() >= out_wh + first_work_wh + first_ret_wh - 1e-7:
+            drone.takeoffs += 1
             at_s = self.travel(
                 drone, out_path, State.OUTBOUND, 0.0, first.location, "transit", first.level
             )
@@ -414,11 +423,11 @@ class FleetTrial(Fleet):
             cur_ret = first_ret
             for nxt in stops[1:]:
                 leg_path = self.route_between(cur_pos, current, nxt)
-                leg_t = self.path_time(drone, leg_path)
-                nxt_work_t, nxt_end = self.stop_work_time(drone, nxt)
+                leg_wh = self.path_energy_wh(drone, leg_path, "transit")
+                nxt_work_wh, nxt_end = self.stop_work_energy_wh(drone, nxt)
                 nxt_ret = self.to_base(nxt_end, nxt, origin)
-                nxt_ret_t = self.path_time(drone, nxt_ret)
-                if at_s + leg_t + nxt_work_t + nxt_ret_t > available + 1e-8:
+                nxt_ret_wh = self.path_energy_wh(drone, nxt_ret, "returning")
+                if leg_wh + nxt_work_wh + nxt_ret_wh > drone.available_energy_wh() + 1e-7:
                     drone.reason = "reserve_reached"
                     break
                 at_s = self.travel(
@@ -436,6 +445,7 @@ class FleetTrial(Fleet):
             at_s = self.travel(
                 drone, cur_ret, State.RETURNING, at_s, drone.station.id, "returning", None
             )
+            drone.landings += 1
             # Schedule landing at trace precision so equal arrivals use fleet ID order.
             yield self.clock.timeout(round(at_s, 6))
         else:
@@ -444,14 +454,23 @@ class FleetTrial(Fleet):
         arrival = self.clock.now
         port = self.ports[drone.station.id]
         with port.request() as ticket:
-            drone.change(arrival, State.QUEUED, drone.station.id, "queued")
+            drone.change(arrival, State.QUEUED, drone.station.id, "queued", None, 0)
             yield ticket
             drone.wait_s = self.clock.now - arrival
-            drone.change(self.clock.now, State.CHARGING, drone.station.id, "charging")
-            drone.charge_s = drone.profile.charge_min * 60 * (1 - drone.battery.percent / 100)
+            drone.cool_on_ground(drone.wait_s)
+            drone.charge_s = drone.charge_duration_s()
+            charge_power_w = (
+                (drone.battery.capacity_wh - drone.battery.remaining_wh) * 3600.0 / drone.charge_s
+                if drone.charge_s > 0
+                else 0.0
+            )
+            drone.change(
+                self.clock.now, State.CHARGING, drone.station.id, "charging", None, charge_power_w
+            )
             yield self.clock.timeout(round(drone.charge_s, 6))
+            drone.apply_charge_thermal(drone.charge_s)
             drone.battery.recharge()
-            drone.change(self.clock.now, State.IDLE, drone.station.id, "idle")
+            drone.change(self.clock.now, State.IDLE, drone.station.id, "idle", None, 0)
 
     def run(self):
         for drone in self.drones:
@@ -471,9 +490,11 @@ class FleetTrial(Fleet):
                     "reason": d.reason,
                     "consumed_wh": round(d.battery.consumed_wh, 6),
                     "charged_wh": round(d.battery.charged_wh, 6),
+                    "grid_charged_wh": round(d.battery.grid_charged_wh, 6),
                     "flight_s": round(d.flight_s, 6),
                     "wait_s": round(d.wait_s, 6),
                     "charge_s": round(d.charge_s, 6),
+                    "health": d.health_report(),
                     "frames": [asdict(f) for f in d.frames],
                 }
                 for d in self.drones

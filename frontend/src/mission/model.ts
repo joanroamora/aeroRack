@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react"
 import type { Plan, Moves } from "../model"
-import type { Fleet, Setup, TaskType } from "../fleet/model"
+import type { Fleet, HealthReport, Setup, TaskType } from "../fleet/model"
 import type { Stock, Item, Difference } from "../inventory/model"
 
 export type Mode = "auto" | "review" | "debug"
@@ -55,6 +55,12 @@ export type Step = {
   target_level: number | null
   position: number[]
   reading?: number
+  power_w?: number
+  voltage_v?: number
+  current_a?: number
+  temp_c?: number
+  soh_pct?: number
+  autonomy_s?: number
 }
 type Totals = {
   positions: number
@@ -99,6 +105,7 @@ type Totals = {
     consumed_wh: number
     remaining_pct: number
     utilization: number
+    health?: HealthReport
   }[]
 }
 type Result = {
@@ -277,6 +284,18 @@ export function useMission(
       id,
       position: b ? a.position.map((v, i) => v + (b.position[i] - v) * progress) : a.position,
       pct: b ? a.pct + (b.pct - a.pct) * progress : a.pct,
+      voltage_v:
+        b && a.voltage_v !== undefined && b.voltage_v !== undefined
+          ? a.voltage_v + (b.voltage_v - a.voltage_v) * progress
+          : a.voltage_v,
+      temp_c:
+        b && a.temp_c !== undefined && b.temp_c !== undefined
+          ? a.temp_c + (b.temp_c - a.temp_c) * progress
+          : a.temp_c,
+      autonomy_s:
+        b && a.autonomy_s !== undefined && b.autonomy_s !== undefined
+          ? a.autonomy_s + (b.autonomy_s - a.autonomy_s) * progress
+          : a.autonomy_s,
     }
   })
   // Follow one active flight without jumping floors on every interleaved event.

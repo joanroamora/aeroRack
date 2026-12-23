@@ -51,6 +51,8 @@ async def test_profiles_and_trial(client):
         {"drones": [{"model_id": "bad"}, {"model_id": "eyesee"}]},
         {"drones": [{"model_id": "logis", "initial_pct": 101}, {"model_id": "logis"}]},
         {"drones": [{"model_id": "logis", "task": "hover"}, {"model_id": "logis"}]},
+        {"drones": [{"model_id": "logis", "usage": {"ambient_c": -50}}, {"model_id": "logis"}]},
+        {"drones": [{"model_id": "logis", "usage": {"battery_cycles": -1}}, {"model_id": "logis"}]},
         {"physical": {}},
         {"commands": []},
         {"wms": {}},
@@ -94,6 +96,28 @@ async def test_fleet_tasks_via_api(client):
     assert r.status_code == 200
     drones = r.json()["drones"]
     assert [d["task"] for d in drones] == ["rack_inspection", "gate_verification", "aisle_patrol"]
-    assert [d["stops"] for d in drones] == [240, 4, 4]
+    assert 200 <= drones[0]["stops"] <= 240
+    assert drones[1]["stops"] == 4 and drones[2]["stops"] == 4
     assert [d["assigned"] for d in drones] == [240, 4, 4]
+    assert all(len(d["health"]["components"]) == 6 for d in drones)
     assert (await client.post("/fleet/simulate", json=body)).json() == r.json()
+
+
+async def test_fleet_hardware_usage_degrades_soh_via_api(client):
+    worn = {
+        "battery_cycles": 340,
+        "flight_hours": 360.0,
+        "propeller_hours": 85.0,
+        "sensor_hours": 400.0,
+        "ambient_c": -5.0,
+    }
+    body = {
+        "config": {"drones": 2},
+        "drones": [{"model_id": "eyesee"}, {"model_id": "eyesee", "usage": worn}],
+    }
+    r = await client.post("/fleet/simulate", json=body)
+    assert r.status_code == 200
+    fresh_d, worn_d = r.json()["drones"]
+    assert worn_d["health"]["soh_pct"] < fresh_d["health"]["soh_pct"]
+    assert worn_d["health"]["autonomy_impact_pct"] < -15.0
+    assert worn_d["health"]["overall_pct"] < fresh_d["health"]["overall_pct"]

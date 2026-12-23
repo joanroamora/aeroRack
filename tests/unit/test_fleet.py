@@ -130,17 +130,14 @@ def test_partial_unsafe_start_and_disabled_unit():
     charging, idle, flying = sim.run()["drones"]
     assert charging["flight_s"] == 0 and charging["reason"] == "low_start"
     assert charging["charged_wh"] == 54
-    assert idle["frames"] == [
-        dict(
-            at_s=0,
-            state="IDLE",
-            pct=25,
-            position=sim.drones[1].position,
-            location="S01",
-            activity="idle",
-            level=None,
-        )
-    ]
+    assert len(idle["frames"]) == 1
+    idle_frame = idle["frames"][0]
+    assert idle_frame["at_s"] == 0 and idle_frame["state"] == "IDLE" and idle_frame["pct"] == 25
+    assert idle_frame["position"] == sim.drones[1].position
+    assert idle_frame["location"] == "S01" and idle_frame["activity"] == "idle"
+    assert (
+        idle_frame["power_w"] == 0 and idle_frame["voltage_v"] > 0 and idle_frame["temp_c"] == 22.0
+    )
     assert flying["consumed_wh"] > 0
     assert flying["charged_wh"] == pytest.approx(
         UNIT.profile.energy_wh * 0.3 + flying["consumed_wh"]

@@ -42,6 +42,7 @@ import type { Mission } from "./mission/model"
 import { MissionMap, MissionControls } from "./mission/Map"
 import { copy } from "./mission/text"
 import { stockText, type Layer, type Stock } from "./inventory/model"
+import { FleetPovAdapter, MissionPovAdapter, PovViewport } from "./pov"
 const PlanArt = lazy(() => import("./rendering/PlanArt"))
 
 type Props = {
@@ -59,6 +60,7 @@ type Props = {
   error: () => void
   busy: boolean
   stock?: Stock
+  physicalStock?: Stock
   layer: Layer
   language: Language
   selection: string
@@ -175,6 +177,7 @@ export default function Workspace({
   error,
   busy,
   stock,
+  physicalStock,
   layer,
   language,
   selection,
@@ -569,6 +572,19 @@ export default function Workspace({
           </button>
         </div>
         {help && <p className="help floating">{t.helpText}</p>}
+        {(fleet || (mission && mission.run)) && (
+          <PovViewport
+            plan={plan}
+            stock={physicalStock ?? stock}
+            source={
+              mission && mission.run
+                ? new MissionPovAdapter(mission, language)
+                : new FleetPovAdapter(fleet!, language)
+            }
+            language={language}
+            unit={unit}
+          />
+        )}
         {stock && selection.startsWith("IN") && (
           <aside className="inspector floating">
             <div className="inspectorHead">

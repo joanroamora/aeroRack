@@ -58,6 +58,7 @@ def metrics(planner, latest, truth, costs, task_checks):
                 charged_wh=d.battery.charged_wh,
                 remaining_pct=d.battery.percent,
                 utilization=d.flight_s / planner.clock.now,
+                health=d.health_report(),
             )
         )
     hours = planner.clock.now / 3600
