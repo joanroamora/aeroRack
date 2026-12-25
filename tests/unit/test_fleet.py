@@ -174,3 +174,19 @@ def test_heterogeneous_fleet_and_nondefault_reserve():
     assert min(f["pct"] for f in b["frames"]) >= 20
     assert UNIT.profile.reserve_pct == 20
     assert trial().run()["drones"] == []
+
+
+def test_fleet_trial_can_omit_level_1_for_manual_picking():
+    plan = LayoutPlanner(WarehouseConfig(drones=2)).generate()
+    res = FleetTrial(plan, [UNIT, UNIT], include_level_1=False).run()
+    assert res["include_level_1"] is False
+    a, b = res["drones"]
+    assert a["assigned"] == 80 and b["assigned"] == 80
+    visited = completed_locations(a) + completed_locations(b)
+    assert len(visited) == 160
+    assert all("-L01-" not in loc for loc in visited)
+    # Single-level warehouse still authorizes Level 1 automatically.
+    one_level = LayoutPlanner(WarehouseConfig(drones=1, levels=1)).generate()
+    res_one = FleetTrial(one_level, [UNIT], include_level_1=False).run()
+    assert res_one["include_level_1"] is True
+    assert res_one["drones"][0]["assigned"] == 80

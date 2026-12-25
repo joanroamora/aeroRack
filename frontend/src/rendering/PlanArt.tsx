@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { Application, Graphics, Container } from "pixi.js"
-import type { Plan, Rect } from "../model"
+import { SLOTS_PER_BAY, type Plan, type Rect } from "../model"
 import type { Layer, Stock } from "../inventory/model"
 import { levelPalette } from "./levels"
 
@@ -51,7 +51,8 @@ function charger(p: Brush) {
   }
   p(7, 11, 11, 2, "#fff")
 }
-function shelf(p: Brush, columns: number, simple: boolean, paint: ReturnType<typeof levelPalette>) {
+function shelf(p: Brush, bays: number, simple: boolean, paint: ReturnType<typeof levelPalette>) {
+  const columns = bays * SLOTS_PER_BAY
   const h = columns * 20
   p(1, 1, 20, h, "#314358", 0.25)
   p(0, 0, 20, h, ink)
@@ -59,6 +60,7 @@ function shelf(p: Brush, columns: number, simple: boolean, paint: ReturnType<typ
   if (simple) return
   for (let i = 0; i < columns; i++) {
     const y = 20 * i
+    const isBayEnd = (i + 1) % SLOTS_PER_BAY === 0
     p(2, y + 1, 16, 18, paint.shadow)
     p(3, y + 2, 14, 15, paint.edge)
     p(4, y + 3, 12, 13, paint.face)
@@ -68,14 +70,24 @@ function shelf(p: Brush, columns: number, simple: boolean, paint: ReturnType<typ
     }
     p(1, y + 2, 2, 15, paint.light)
     p(17, y + 2, 2, 15, paint.rail)
-    p(0, y + 16, 20, 4, ink)
-    p(2, y + 16, 16, 3, "#da7029")
-    p(2, y + 16, 16, 1, "#ffd181")
-    p(0, y + 17, 2, 1, "#b8d7fb")
-    p(18, y + 17, 2, 1, "#b8d7fb")
+    if (isBayEnd) {
+      // Heavy structural upright/paral framing each 2-slot cuerpo.
+      p(0, y + 16, 20, 4, ink)
+      p(2, y + 16, 16, 3, "#da7029")
+      p(2, y + 16, 16, 1, "#ffd181")
+      p(0, y + 17, 2, 2, "#b8d7fb")
+      p(18, y + 17, 2, 2, "#b8d7fb")
+    } else {
+      // Subtle internal slot divider between Slot 1 and Slot 2 inside the same cuerpo.
+      p(2, y + 18, 16, 1, paint.rail, 0.75)
+      p(3, y + 19, 14, 1, paint.light, 0.45)
+    }
   }
-  p(0, 0, 20, 2, ink)
+  // Top structural upright (paral inicial).
+  p(0, 0, 20, 3, ink)
   p(2, 1, 16, 1, "#ffbe59")
+  p(0, 1, 2, 1, "#b8d7fb")
+  p(18, 1, 2, 1, "#b8d7fb")
 }
 type Scene = { plan: Plan; level: number; stock?: Stock; layer: Layer }
 function cargo(p: Brush, id: string, stock: Stock, layer: Layer, column: number, simple: boolean) {
@@ -172,10 +184,11 @@ function draw(app: Application, { plan, stock, level, layer }: Scene) {
   }
   for (const s of plan.stations) charger(tile(root, s.rect, 24, 24))
   const paint = levelPalette(level)
+  const slotsPerLvl = c.bays * SLOTS_PER_BAY
   for (const r of plan.racks) {
-    const brush = tile(root, r.rect, 20, c.columns * 20, h)
-    const simple = c.columns * c.racks > 3500
-    shelf(brush, c.columns, simple, paint)
+    const brush = tile(root, r.rect, 20, slotsPerLvl * 20, h)
+    const simple = slotsPerLvl * c.racks > 3500
+    shelf(brush, c.bays, simple, paint)
     if (stock)
       r.levels[level - 1].locations.forEach((loc, i) =>
         cargo(brush, loc.id, stock, layer, i, simple),

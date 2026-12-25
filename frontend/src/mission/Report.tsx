@@ -57,6 +57,8 @@ export function Report({ m, unit, language }: Common) {
         o.drone,
         o.location,
         o.level,
+        o.bay ?? "",
+        o.slot ?? "",
         o.attempt,
         o.finding,
         o.elsewhere,
@@ -76,7 +78,7 @@ export function Report({ m, unit, language }: Common) {
     )
     save(
       [
-        "event,time_s,drone,location,level,attempt,finding,registered_at,wms_pallet,wms_sku,wms_packs,observed_pallet,barcode,observed_sku,observed_packs,confidence,volume_m3,margin_pct,posted,simulated",
+        "event,time_s,drone,location,level,bay,slot,attempt,finding,registered_at,wms_pallet,wms_sku,wms_packs,observed_pallet,barcode,observed_sku,observed_packs,confidence,volume_m3,margin_pct,posted,simulated",
         ...data,
       ].join("\r\n"),
       "aerorack-observations.csv",
@@ -89,10 +91,14 @@ export function Report({ m, unit, language }: Common) {
     [t.accuracy, pct(r.accuracy)],
     [t.detected, number(r.detected)],
     [t.pendingReads, number(r.unreadable)],
+    ...((r.blocked ?? 0) > 0 ? [[t.blockedSlots, number(r.blocked ?? 0)]] : []),
     [t.utilization, pct(r.utilization)],
     [t.energy, number(r.consumed_wh) + " Wh"],
     [t.recharge, elapsed(r.charge_s)],
   ]
+  const blockedRack = (run.result.blocked_locations ?? []).filter(
+    (b) => b.task === "rack_inspection",
+  )
   const money = [
     "manual_usd",
     "revenue_usd",
@@ -136,8 +142,13 @@ export function Report({ m, unit, language }: Common) {
       </div>
       <div className="reportBody">
         <p>
-          {t.simulation} · {r.positions} {t.positions.toLowerCase()} ·{" "}
-          {run.result.observations.length} {t.readings}
+          {t.simulation} · {r.positions}
+          {r.requested && r.requested !== r.positions ? `/${r.requested}` : ""}{" "}
+          {t.positions.toLowerCase()} · {run.result.observations.length} {t.readings}
+          {r.include_level_1 === false ? ` · ${t.level1OmittedBadge}` : ""}
+          {!!r.blocked && ` · ${r.blocked} ${t.blockedSlots.toLowerCase()}`}
+          {!!r.deferred && ` · ${r.deferred} ${t.deferredCount}`}
+          {!!r.rth_count && ` · ${r.rth_count} ${t.rthCount}`}
           {!!r.gate_checks && ` · ${r.gate_checks} ${t.gateChecks}`}
           {!!r.aisle_patrols && ` · ${r.aisle_patrols} ${t.aislePatrols}`} · WMS v
           {run.result.wms_revision}
@@ -167,6 +178,22 @@ export function Report({ m, unit, language }: Common) {
               </button>
             )}
           </div>
+        )}
+        {blockedRack.length > 0 && (
+          <details className="blockedSummary">
+            <summary>
+              {t.blockedListTitle} ({blockedRack.length})
+            </summary>
+            <div className="blockedChips">
+              {blockedRack.slice(0, 60).map((b) => (
+                <span key={b.location}>
+                  {b.location}
+                  {b.obstacle_id ? ` · ${b.obstacle_id}` : ""}
+                </span>
+              ))}
+              {blockedRack.length > 60 && <span>+{blockedRack.length - 60}</span>}
+            </div>
+          </details>
         )}
         <p className="scoring">
           {t.tp} {r.tp} · {t.fp} {r.fp} · {t.fn} {r.fn} · {t.precision} {pct(r.precision)} ·{" "}

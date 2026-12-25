@@ -5,6 +5,8 @@ import { WorldObject3D, type Bounds2D } from "./WorldObject"
 export type RackBay3D = {
   id: string
   level: number
+  bay: number
+  slot: 1 | 2
   column: number
   // Segment along the rack face visible from its assigned aisle.
   x0: number
@@ -98,6 +100,8 @@ export class RackEntity extends WorldObject3D {
         bays.push({
           id: loc.id,
           level: level.number,
+          bay: loc.bay,
+          slot: loc.slot === 2 ? 2 : 1,
           column: col + 1,
           x0,
           y0,

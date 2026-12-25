@@ -135,6 +135,12 @@ const es = {
   rec_replace_battery: "Reemplazar paquete de baterías (SoH por debajo del umbral operativo).",
   rec_calibrate_optics: "Limpiar y recalibrar óptica/escáner por horas acumuladas.",
   rec_thermal_caution: "Precaución térmica: batería por encima de 50 °C; espaciar recargas.",
+  level1Policy: "Nivel 1 (picking manual)",
+  omitLevel1: "Omitir Nivel 1",
+  authorizeLevel1: "Autorizar Nivel 1",
+  level1OmittedNote: "Drones omiten Nivel 1 (zona de extracción) y auditan desde Nivel 2+.",
+  level1AuthorizedNote: "Nivel 1 autorizado: drones auditan todos los niveles.",
+  singleLevelNote: "Bodega de 1 nivel: Nivel 1 autorizado automáticamente.",
 }
 const en: Record<keyof typeof es, string> = {
   title: "Fleet",
@@ -273,5 +279,11 @@ const en: Record<keyof typeof es, string> = {
   rec_replace_battery: "Replace battery pack (State of Health below operating threshold).",
   rec_calibrate_optics: "Clean and recalibrate camera/scanner optics due to accumulated hours.",
   rec_thermal_caution: "Thermal caution: battery exceeded 50 °C; increase cooldown between flights.",
+  level1Policy: "Level 1 (manual picking)",
+  omitLevel1: "Skip Level 1",
+  authorizeLevel1: "Authorize Level 1",
+  level1OmittedNote: "Drones skip Level 1 (picking floor) and inspect Level 2+ only.",
+  level1AuthorizedNote: "Level 1 authorized: drones inspect every level.",
+  singleLevelNote: "Single-level warehouse: Level 1 is authorized automatically.",
 }
 export const fleetText = { es, en }

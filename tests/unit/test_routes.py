@@ -50,7 +50,7 @@ def test_range_and_initial_charge_and_port_queue():
 
 def test_infeasible_drone_stays_grounded_and_bad_targets_fail():
     slow = replace(UNIT, profile=replace(UNIT.profile, speed_m_s=0.05, endurance_min=1))
-    loc = "R01-L02-C01"
+    loc = "R01-L02-B01-S01"
     assert {e["drone"] for e in planner((slow, UNIT)).run([loc])} == {"D02"}
     for targets in [[], ["unknown"], [loc, loc]]:
         with pytest.raises(StockError, match="targets"):
@@ -66,7 +66,7 @@ def test_infeasible_drone_stays_grounded_and_bad_targets_fail():
 @pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
 def test_face_approach_and_vertical_repositioning(orientation):
     sim = planner((UNIT,), depth=30, orientation=orientation)
-    keys = ["R01-L01-C01", "R02-L01-C01", "R01-L03-C01", "R02-L03-C01"]
+    keys = ["R01-L01-B01-S01", "R02-L01-B01-S01", "R01-L03-B01-S01", "R02-L03-B01-S01"]
     events = sim.run(keys)
     scans = [e for e in events if e["state"] == "SCANNING"]
     assert len({e["position"] for e in scans}) == len(keys)
@@ -104,7 +104,7 @@ def test_split_one_rack_and_serialize_shared_aisle(num_drones, count):
 
 def test_available_charge_and_previous_assignments_matter_on_repeat_visits():
     sim = planner((replace(UNIT, initial_pct=12), UNIT, UNIT, replace(UNIT, enabled=False)))
-    slot = "R01-L01-C01"
+    slot = "R01-L01-B01-S01"
     sim.run([slot])
     sim.run([slot])
     assert sim.visits == {"D02": 1, "D03": 1}
@@ -114,7 +114,7 @@ def test_available_charge_and_previous_assignments_matter_on_repeat_visits():
 @pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
 def test_direct_aisle_transition_without_unnecessary_return_to_base(orientation):
     sim = planner((UNIT,), depth=30, orientation=orientation)
-    keys = ["R01-L01-C10", "R03-L01-C10", "R05-L01-C10"]
+    keys = ["R01-L01-B05-S02", "R03-L01-B05-S02", "R05-L01-B05-S02"]
     events = sim.run(keys)
     # One sortie covers all three aisles directly and returns to base only once at the end.
     assert len([e for e in events if e["state"] == "IDLE"]) == 1
@@ -130,7 +130,7 @@ def test_direct_aisle_transition_without_unnecessary_return_to_base(orientation)
 @pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
 def test_zone_tasks_gates_and_patrol_protect_shared_airspace(orientation):
     sim = planner((UNIT, UNIT), depth=30, orientation=orientation)
-    keys = ["R01-L01-C01", "R03-L01-C01"]
+    keys = ["R01-L01-B01-S01", "R03-L01-B01-S01"]
     events = sim.run(keys, include_gates=True, include_patrol=True)
     completed = [e for e in events if e["state"] == "PROCESSING"]
     assert {e["location"] for e in completed if e["task"] == "rack_inspection"} == set(keys)

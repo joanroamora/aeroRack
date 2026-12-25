@@ -180,6 +180,7 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
   const [models, setModels] = useState<Hardware[]>([])
   const [setups, configure] = useState<Setup[]>([])
   const [selected, select] = useState(0)
+  const [includeLevel1, setIncludeLevel1State] = useState(false)
   const [trial, show] = useState<Trial>()
   const [time, setTime] = useState(0)
   const [speed, setSpeed] = useState(15)
@@ -251,6 +252,11 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
       )
     },
   )
+  const effectiveIncludeLevel1 = includeLevel1 || (plan?.config.levels ?? 1) <= 1
+  function setIncludeLevel1(next: boolean) {
+    clear()
+    setIncludeLevel1State(next)
+  }
   function edit(changes: Partial<Setup>) {
     clear()
     configure(drones.map((d, i) => (i === selected ? { ...d, ...changes } : d)))
@@ -264,7 +270,12 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
       const response = await fetch("/api/fleet/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: plan.config, moves, drones: payload }),
+        body: JSON.stringify({
+          config: plan.config,
+          moves,
+          drones: payload,
+          include_level_1: effectiveIncludeLevel1,
+        }),
         signal: AbortSignal.timeout(15000),
       })
       if (!response.ok) throw Error()
@@ -308,6 +319,8 @@ export function useFleet(plan: Plan | undefined, moves: Moves) {
     rows,
     selected,
     select,
+    includeLevel1: effectiveIncludeLevel1,
+    setIncludeLevel1,
     edit,
     load,
     run,

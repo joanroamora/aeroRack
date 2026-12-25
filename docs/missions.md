@@ -22,10 +22,13 @@ POST /missions/simulate accepts the body below. Replay a complete run by sending
   "commands": [],
   "adjustments": [],
   "drones": [{"model_id": "eyesee"}, {"model_id": "matrice4e"}],
-  "locations": ["R01-L01-C01","R01-L02-C01","R03-L03-C02"],
+  "locations": ["R01-L02-B01-S01","R01-L02-B01-S02","R03-L03-B02-S01"],
   "sensor": {"unreadable_pct": 2, "error_pct": 1, "margin_pct": 5},
   "mode": "auto",
-  "rechecks": []
+  "rechecks": [],
+  "include_level_1": false,
+  "obstacles": [],
+  "interventions": []
 }
 ```
 
@@ -40,6 +43,15 @@ Each flight ascends over the base, enters the service strip, traverses its assig
 Each event with a pending or active slot carries its target level. The altitude comes from the simulated position. Each observation and CSV row records the inspected level. The report separates original assignments from total visits, including reinspection. The progress counter includes planned repeat visits so that it can finish at the displayed total.
 
 The planner budgets travel, two seconds of capture, one second of processing and an immediate return for every candidate target. On low charge it splits the work, returns with reserve, waits for a port and resumes after recharging. The last landing ends the mission. See [energy assumptions](fleet.md). The model treats drones as points. Each sortie reserves the exact intervals for every occupied aisle and service crossing before takeoff (Zone 0 for the base/receiving service strip, Zones 1..N for aisles, and Zone N+1 for the dispatch service strip). A conflicting reservation delays departure on the ground. SimPy queues landed drones at the limited-capacity charger. The trial in Fleet is independent and has no mission traffic reservations. This scheduling policy cannot certify rotor clearances, obstacle avoidance, landing infrastructure or physical flight safety.
+
+### Logical command center: 3D obstacles and live RTH
+
+`POST /missions/simulate` accepts optional `obstacles` and `interventions` lists while preserving stateless deterministic replay:
+
+- **Strict human safety policy**: `kind: "human"` (and `"full_block"`) always enforces `forbid_overflight = true` across every rack level (`L01..LN`). Drones never cross above a human at any altitude. When a human occupies only part of an aisle (`north`, `center`, or `south`), reachable slots on the opposite side are served via the clear service corridor using an unblocked transit aisle.
+- **Level-aware physical obstacles**: `kind: "pallet_floor"` blocks `L01` by default (`L02+` clear), and `kind: "forklift"` blocks `L01–L02` by default (`L03+` clear). Drones climb to the safe overflight altitude inside the service corridor before entering the aisle and inspect clear upper levels directly overhead.
+- **Permanent vs. temporary windows**: Permanent obstacles (`end_s: null`) exclude blocked rack positions into `blocked_locations` (tracked separately from `unreadable` and WMS discrepancies). Temporary obstacles (`[start_s, end_s]`) defer affected slots, continue inspecting clear zones, and resume automatically after `end_s`.
+- **Live RTH and obstacle injection**: `interventions` (`{at_s, action: "rth", drone}`) and future obstacles (`start_s > 0`) preserve causal replay prior to their timestamp. An `rth` command recalls the targeted drone immediately with conflict-free return reservations, reassigns unfinished targets to remaining active drones, and records structured `alerts`.
 
 ### Observation and review
 

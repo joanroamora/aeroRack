@@ -17,7 +17,7 @@ def test_centred_and_exact_fit_on_millimetre_grid():
             width=100,
             depth=100,
             levels=1,
-            columns=4,
+            bays=2,
             pallet_depth=round(rng.uniform(0.5, 2), 3),
             pallet_width=round(rng.uniform(0.6, 1.5), 3),
             aisle_width=round(rng.uniform(2, 4), 3),

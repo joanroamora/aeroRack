@@ -62,8 +62,10 @@ test("inspect and regenerate with four levels", async ({ page }) => {
   await page.getByRole("button", { name: "Nivel 4" }).click()
   await page.getByRole("button", { name: "Rack R01" }).click()
   await expect(page.locator(".inspector")).toContainText("5.4 m")
-  await page.getByRole("button", { name: "R01-L03-C07" }).click()
-  await expect(page.locator("code")).toHaveText("R01-L03-C07")
+  await expect(page.locator(".inspector")).toContainText("5 cuerpos")
+  await page.getByRole("button", { name: "R01-L03-B04-S01" }).click()
+  await expect(page.locator("code")).toHaveText("R01-L03-B04-S01")
+  await expect(page.locator(".slotHierarchy")).toContainText("Cuerpo 04 · Slot 1")
   await expect(page.getByRole("button", { name: "Nivel 3" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -71,7 +73,8 @@ test("inspect and regenerate with four levels", async ({ page }) => {
   await page.screenshot({ path: "../.tmp/elevation.png", animations: "disabled" })
   await page.getByLabel("Idioma").selectOption("en")
   await expect(page.getByText("Generate warehouse")).toBeVisible()
-  await expect(page.locator("code")).toHaveText("R01-L03-C07")
+  await expect(page.locator("code")).toHaveText("R01-L03-B04-S01")
+  await expect(page.locator(".slotHierarchy")).toContainText("Bay 04 · Slot 1")
   await page.getByText("Country / Units").click()
   await expect(page.getByLabel("Country", { exact: true })).toHaveValue("US")
   await expect(page.getByLabel("Units", { exact: true })).toHaveValue("ft")
@@ -144,7 +147,7 @@ test("mobile controls keep the current plan when input is invalid", async ({ pag
 test("customize rack count, pallet pitch and service areas, then reset", async ({ page }) => {
   await page.locator("#racks").fill("6")
   await page.locator("#aisles").fill("3")
-  await page.locator("#columns").fill("8")
+  await page.locator("#bays").fill("4")
   await page.getByText("Estibas y alturas").click()
   await page.locator("#pallet_width").fill("1.1")
   await page.locator("#level_pitch").fill("2")

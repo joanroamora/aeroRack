@@ -256,7 +256,14 @@ export function FleetPanel({
   close,
   ports,
   gates,
-}: Props & { pending: boolean; close: () => void; ports: number; gates: number }) {
+  levels,
+}: Props & {
+  pending: boolean
+  close: () => void
+  ports: number
+  gates: number
+  levels: number
+}) {
   const t = fleetText[language]
   const [showHealth, setShowHealth] = useState(false)
   return (
@@ -301,6 +308,36 @@ export function FleetPanel({
           ) : (
             <>
               <p>{ports ? t.description : t.no_station}</p>
+              <div className="field">
+                <span>{t.level1Policy}</span>
+                <div className="seg">
+                  <button
+                    type="button"
+                    data-fleet-l1="omit"
+                    disabled={levels <= 1 || f.busy}
+                    aria-pressed={!f.includeLevel1}
+                    onClick={() => f.setIncludeLevel1(false)}
+                  >
+                    {t.omitLevel1}
+                  </button>
+                  <button
+                    type="button"
+                    data-fleet-l1="authorize"
+                    disabled={f.busy}
+                    aria-pressed={f.includeLevel1}
+                    onClick={() => f.setIncludeLevel1(true)}
+                  >
+                    {t.authorizeLevel1}
+                  </button>
+                </div>
+                <small className="bayNote">
+                  {levels <= 1
+                    ? t.singleLevelNote
+                    : f.includeLevel1
+                      ? t.level1AuthorizedNote
+                      : t.level1OmittedNote}
+                </small>
+              </div>
               <div className="droneList">
                 {f.rows.map(({ id, setup, model, station, frame }, i) => {
                   const loc = formatLocation(frame.location, language)

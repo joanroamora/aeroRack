@@ -22,7 +22,7 @@ class Economics:
     life_years: int = 3
 
 
-def metrics(planner, latest, truth, costs, task_checks):
+def metrics(planner, latest, truth, costs, task_checks, requested_count):
     n = len(latest)
     positives = {k for k, r in latest.items() if r["finding"] not in ("match", "unreadable")}
     actual = set(latest) & truth.keys()
@@ -43,6 +43,7 @@ def metrics(planner, latest, truth, costs, task_checks):
             assignments[event["drone"]] += 1
     gate_checks = sum(c["task"] == "gate_verification" for c in task_checks)
     aisle_patrols = sum(c["task"] == "aisle_patrol" for c in task_checks)
+    duration_s = planner.clock.now
     for d in planner.active:
         drones.append(
             dict(
@@ -57,11 +58,11 @@ def metrics(planner, latest, truth, costs, task_checks):
                 consumed_wh=d.battery.consumed_wh,
                 charged_wh=d.battery.charged_wh,
                 remaining_pct=d.battery.percent,
-                utilization=d.flight_s / planner.clock.now,
+                utilization=d.flight_s / duration_s if duration_s > 0 else 0.0,
                 health=d.health_report(),
             )
         )
-    hours = planner.clock.now / 3600
+    hours = duration_s / 3600
     wh = sum(d["consumed_wh"] for d in drones)
     prices = [d.profile.price_usd for d in planner.active]
     capex = sum(prices) if None not in prices else None
@@ -73,18 +74,28 @@ def metrics(planner, latest, truth, costs, task_checks):
     full_cost = (
         operating + capex / (costs.life_years * costs.missions_year) if capex is not None else None
     )
+    blocked_rack = sum(
+        1 for b in planner.blocked_locations.values() if b["task"] == "rack_inspection"
+    )
     return dict(
         positions=n,
+        requested=requested_count,
+        include_level_1=planner.include_level_1,
+        omitted_level_1=len(planner.omitted_level_1),
+        blocked=blocked_rack,
+        deferred=planner.deferred_count,
+        rth_count=len(planner.rth_events),
+        alerts_count=len(planner.alerts),
         readable=n - unreadable,
         unreadable=unreadable,
         gate_checks=gate_checks,
         aisle_patrols=aisle_patrols,
-        duration_s=planner.clock.now,
-        positions_hour=n / hours,
+        duration_s=duration_s,
+        positions_hour=n / hours if hours > 0 else 0.0,
         consumed_wh=wh,
         charge_s=sum(d["charge_s"] for d in drones),
         utilization=sum(d["utilization"] for d in drones) / len(drones),
-        accuracy=exact / n,
+        accuracy=exact / n if n > 0 else 0.0,
         detected=len(positives),
         tp=tp,
         fp=fp,
@@ -95,12 +106,12 @@ def metrics(planner, latest, truth, costs, task_checks):
         manual_s=manual_hours * 3600,
         manual_usd=manual,
         operating_usd=operating,
-        unit_usd=operating / n,
+        unit_usd=operating / n if n > 0 else 0.0,
         revenue_usd=revenue,
         capex_usd=capex,
         full_cost_usd=full_cost,
-        break_even_usd=full_cost / n if full_cost is not None else None,
-        manual_unit_usd=manual / n,
+        break_even_usd=full_cost / n if full_cost is not None and n > 0 else None,
+        manual_unit_usd=manual / n if n > 0 else 0.0,
         customer_savings_usd=manual - revenue,
         annual_margin_usd=annual,
         roi_year1=(annual - capex) / capex if capex else None,
@@ -119,13 +130,28 @@ def inspect(
     costs,
     include_gates=False,
     include_patrol=False,
+    obstacles=(),
+    interventions=(),
+    include_level_1=True,
 ):
     planner = MissionPlanner(plan, units)
-    events = planner.run(locations, include_gates=include_gates, include_patrol=include_patrol)
+    events = planner.run(
+        locations,
+        include_gates=include_gates,
+        include_patrol=include_patrol,
+        obstacles=obstacles,
+        interventions=interventions,
+        include_level_1=include_level_1,
+    )
     for loc in rechecks:
         if loc not in locations:
             raise StockError("targets")
-        planner.run([loc])
+        planner.run(
+            [loc],
+            obstacles=obstacles,
+            interventions=interventions,
+            include_level_1=include_level_1,
+        )
     camera = SyntheticCamera(ledger.physical, ledger.catalog, seed, sensor)
     reader = LabelReader(ledger.catalog)
     registered = {v.barcode: k for k, v in ledger.wms.slots.items()}
@@ -157,9 +183,12 @@ def inspect(
             elsewhere = None
         finding = reconcile(observed, expected, evidence.scene, elsewhere)
         event["reading"] = len(readings)
+        target_meta = planner.targets.get(key)
         result = dict(
             location=key,
             level=event["target_level"],
+            bay=target_meta.bay if target_meta else None,
+            slot=target_meta.slot if target_meta else None,
             drone=event["drone"],
             seq=event["seq"],
             at_s=event["at_s"],
@@ -180,6 +209,7 @@ def inspect(
             asdict(actual) if actual else None
         )
         evaluated[k] = dict(r, exact=exact)
+    blocked_list = sorted(planner.blocked_locations.values(), key=lambda b: b["location"])
     return dict(
         version=1,
         simulated=True,
@@ -188,7 +218,13 @@ def inspect(
         observations=readings,
         task_checks=task_checks,
         reservations=planner.reservations.intervals,
-        report=metrics(planner, evaluated, ledger.differences(), costs, task_checks),
+        obstacles=[obs.to_dict(plan) for obs in obstacles],
+        blocked_locations=blocked_list,
+        alerts=planner.alerts,
+        rth_events=planner.rth_events,
+        report=metrics(
+            planner, evaluated, ledger.differences(), costs, task_checks, len(locations)
+        ),
     )
 
 

@@ -11,6 +11,13 @@ from backend.application.mission import Economics, approve, inspect
 from backend.application.planner import LayoutPlanner
 from backend.application.profiles import CATALOG, MODELS
 from backend.application.stock import Adjustment, Scenario, replay, simulate, snapshot
+from backend.domain.command import (
+    AisleSection,
+    Intervention,
+    InterventionAction,
+    Obstacle3D,
+    ObstacleKind,
+)
 from backend.domain.fleet import FlightProfile, TaskType, Tier
 from backend.domain.hardware import HardwareUsage
 from backend.domain.inspection import SensorSettings
@@ -190,6 +197,7 @@ class UnitInput(BaseModel):
 
 class FleetRequest(PlanRequest):
     drones: list[UnitInput] = Field(max_length=100)
+    include_level_1: bool = Field(default=True, strict=True)
 
 
 class SensorInput(BaseModel):
@@ -211,6 +219,24 @@ class CostInput(BaseModel):
     life_years: int = Field(default=3, ge=1, le=100)
 
 
+class ObstacleInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    id: str = Field(min_length=1, max_length=32)
+    aisle: int = Field(ge=1, le=64)
+    kind: ObstacleKind
+    section: AisleSection = "all"
+    blocked_levels: list[int] | None = Field(default=None, max_length=64)
+    start_s: FiniteFloat = Field(default=0.0, ge=0, le=86400)
+    end_s: FiniteFloat | None = Field(default=None, gt=0, le=86400)
+
+
+class InterventionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    at_s: FiniteFloat = Field(ge=0, le=86400)
+    action: InterventionAction
+    drone: str = Field(pattern=r"^D[0-9]{2,3}$")
+
+
 class MissionRequest(StockRequest):
     drones: list[UnitInput] = Field(min_length=1, max_length=100)
     locations: list[str] = Field(min_length=1, max_length=5000)
@@ -220,6 +246,9 @@ class MissionRequest(StockRequest):
     mode: Literal["auto", "review", "debug"] = "auto"
     include_gates: bool = False
     include_patrol: bool = False
+    include_level_1: bool = Field(default=True, strict=True)
+    obstacles: list[ObstacleInput] = Field(default_factory=list, max_length=64)
+    interventions: list[InterventionInput] = Field(default_factory=list, max_length=64)
 
 
 class ApprovalRequest(MissionRequest):
@@ -235,6 +264,28 @@ def execute_mission(request: MissionRequest):
     scenario = Scenario(**request.scenario.model_dump())
     adjustments = [a.command() for a in request.adjustments]
     try:
+        seen_obs: set[str] = set()
+        obstacles = []
+        for item in request.obstacles:
+            if item.id in seen_obs:
+                raise StockError("obstacle", item.id)
+            seen_obs.add(item.id)
+            obstacles.append(
+                Obstacle3D.create(
+                    obstacle_id=item.id,
+                    aisle=item.aisle,
+                    kind=item.kind,
+                    config=plan.config,
+                    section=item.section,
+                    blocked_levels=item.blocked_levels,
+                    start_s=item.start_s,
+                    end_s=item.end_s,
+                )
+            )
+        interventions = [
+            Intervention.create(at_s=cmd.at_s, action=cmd.action, drone=cmd.drone)
+            for cmd in request.interventions
+        ]
         ledger = replay(
             plan, scenario, [Movement(**c.model_dump()) for c in request.commands], adjustments
         )
@@ -249,6 +300,9 @@ def execute_mission(request: MissionRequest):
             Economics(**request.costs.model_dump()),
             request.include_gates,
             request.include_patrol,
+            obstacles,
+            interventions,
+            request.include_level_1,
         )
         logger.info(
             "event=mission mode=%s positions=%d readings=%d simulated_s=%.2f",
@@ -293,7 +347,11 @@ def simulate_fleet(request: FleetRequest):
     if len(request.drones) != request.config.drones:
         raise HTTPException(status_code=422, detail={"code": "fleet_count"})
     plan = build_plan(request)
-    result = FleetTrial(plan, [drone.setup() for drone in request.drones]).run()
+    result = FleetTrial(
+        plan,
+        [drone.setup() for drone in request.drones],
+        include_level_1=request.include_level_1,
+    ).run()
     logger.info(
         "event=fleet_trial drones=%s stations=%s duration_s=%s",
         len(request.drones),

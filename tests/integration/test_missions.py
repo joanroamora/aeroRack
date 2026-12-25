@@ -7,17 +7,17 @@ pytestmark = pytest.mark.anyio
 URL = "/missions/simulate"
 POST = "/missions/approve"
 SLOTS = [
-    "R01-L01-C01",
-    "R01-L01-C02",
-    "R01-L02-C01",
-    "R01-L02-C02",
-    "R03-L01-C01",
-    "R03-L01-C02",
-    "R03-L02-C01",
-    "R03-L02-C02",
+    "R01-L01-B01-S01",
+    "R01-L01-B01-S02",
+    "R01-L02-B01-S01",
+    "R01-L02-B01-S02",
+    "R03-L01-B01-S01",
+    "R03-L01-B01-S02",
+    "R03-L02-B01-S01",
+    "R03-L02-B01-S02",
 ]
 BODY = dict(
-    config=dict(racks=4, aisles=2, levels=2, columns=2),
+    config=dict(racks=4, aisles=2, levels=2, bays=1),
     drones=[{"model_id": "eyesee"}, {"model_id": "logis"}],
     scenario=dict(seed=45, occupancy=75, discrepancies=16),
     locations=SLOTS,
@@ -225,3 +225,91 @@ async def test_mission_with_gates_and_patrol_tasks(client):
     )
     assert approved.status_code == 200
     assert approved.json()["wms"]["revision"] == 1
+
+
+async def test_mission_command_center_obstacles_and_rth_api(client):
+    slots_3lvl = [
+        "R01-L01-B01-S01",
+        "R01-L02-B01-S01",
+        "R01-L03-B01-S01",
+        "R03-L01-B01-S01",
+        "R03-L02-B01-S01",
+        "R03-L03-B01-S01",
+    ]
+    body = dict(
+        config=dict(racks=4, aisles=2, levels=3, bays=1),
+        drones=[{"model_id": "eyesee"}, {"model_id": "logis"}],
+        scenario=dict(seed=45, occupancy=75, discrepancies=12),
+        locations=slots_3lvl,
+        sensor=dict(unreadable_pct=0, error_pct=0, margin_pct=0),
+        obstacles=[
+            dict(id="OBS-01", aisle=2, kind="forklift", section="all"),
+        ],
+        interventions=[
+            dict(at_s=5.0, action="rth", drone="D01"),
+        ],
+    )
+    r = await client.post(URL, json=body)
+    assert r.status_code == 200
+    result = r.json()
+    assert (await client.post(URL, json=body)).json() == result
+    # Aisle 2 L01 & L02 blocked by forklift; Aisle 2 L03 + all Aisle 1 slots inspected!
+    assert result["report"]["requested"] == 6
+    assert result["report"]["blocked"] == 2
+    assert result["report"]["positions"] == 4
+    assert result["report"]["rth_count"] == 1
+    assert {b["location"] for b in result["blocked_locations"]} == {
+        "R03-L01-B01-S01",
+        "R03-L02-B01-S01",
+    }
+    observed = {o["location"] for o in result["observations"]}
+    assert observed == {
+        "R01-L01-B01-S01",
+        "R01-L02-B01-S01",
+        "R01-L03-B01-S01",
+        "R03-L03-B01-S01",
+    }
+    assert all(o["bay"] == 1 and o["slot"] == 1 for o in result["observations"])
+    assert len(result["obstacles"]) == 1 and result["obstacles"][0]["forbid_overflight"] is False
+    assert any(a["code"] == "rth_reassigned" for a in result["alerts"])
+    # Blocked slots cannot be approved into WMS, while readable discrepancies still approve cleanly.
+    bad_approve = await client.post(
+        POST, json={**body, "confirmed": True, "revision": 0, "selected": ["R03-L01-B01-S01"]}
+    )
+    assert bad_approve.status_code == 422
+    discrepant = [
+        o["location"] for o in result["observations"] if o["finding"] not in ("match", "unreadable")
+    ]
+    if discrepant:
+        ok_approve = await client.post(
+            POST, json={**body, "confirmed": True, "revision": 0, "selected": discrepant}
+        )
+        assert ok_approve.status_code == 200
+
+    # Verify include_level_1=False omits L01 cleanly at API level.
+    l1_off = await client.post(URL, json={**BODY, "include_level_1": False})
+    assert l1_off.status_code == 200
+    l1_data = l1_off.json()
+    assert l1_data["report"]["include_level_1"] is False
+    assert l1_data["report"]["omitted_level_1"] == 4
+    assert l1_data["report"]["positions"] == 4
+    assert all(o["level"] == 2 for o in l1_data["observations"])
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"obstacles": [{"id": "O1", "aisle": 9, "kind": "human"}]},
+        {"obstacles": [{"id": "O1", "aisle": 1, "kind": "forklift", "start_s": 50, "end_s": 10}]},
+        {"obstacles": [{"id": "O1", "aisle": 1, "kind": "forklift", "blocked_levels": [9]}]},
+        {
+            "obstacles": [
+                {"id": "DUP", "aisle": 1, "kind": "human"},
+                {"id": "DUP", "aisle": 2, "kind": "human"},
+            ]
+        },
+        {"interventions": [{"at_s": 5, "action": "rth", "drone": "D99"}]},
+    ],
+)
+async def test_invalid_command_center_payloads_rejected(client, override):
+    assert (await client.post(URL, json={**BODY, **override})).status_code == 422

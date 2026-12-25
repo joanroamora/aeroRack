@@ -7,7 +7,7 @@ export type Bounds2D = {
   maxY: number
 }
 
-export type WorldObjectKind = "rack" | "gate" | "charger" | "drone"
+export type WorldObjectKind = "rack" | "gate" | "charger" | "drone" | "obstacle"
 
 /**
  * Abstract base class for every 3D entity rendered in the warehouse PoV world.

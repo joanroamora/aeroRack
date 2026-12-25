@@ -2,7 +2,14 @@ import { formatLocation } from "../../fleet/model"
 import type { Mission, Step } from "../../mission/model"
 import { copy } from "../../mission/text"
 import type { Language } from "../../model"
-import type { NeighborDrone, PovActivity, PovSceneInput, Vec3 } from "../domain/types"
+import type {
+  NeighborDrone,
+  PovActivity,
+  PovBanner,
+  PovObstacle,
+  PovSceneInput,
+  Vec3,
+} from "../domain/types"
 import type { WarehouseScene3D } from "../scene/WarehouseScene3D"
 import { PovTelemetrySource, type PovDroneOption } from "./PovSource"
 
@@ -37,7 +44,7 @@ function mapMissionActivity(state: Step["state"], task: Step["task"]): PovActivi
 }
 
 /**
- * Connects the Mission simulation (inspection + zone checks + synthetic occlusion) to the PoV viewer.
+ * Connects the Mission simulation (inspection + zone checks + 3D obstacles + RTH) to the PoV viewer.
  */
 export class MissionPovAdapter extends PovTelemetrySource {
   private readonly mission: Mission
@@ -89,6 +96,73 @@ export class MissionPovAdapter extends PovTelemetrySource {
         colorHex: other.state === "SCANNING" ? "#ffd147" : "#45dcf5",
       }))
 
+    const obstacles: PovObstacle[] = this.mission.activeObstacles.map((obs) => {
+      const zMid = obs.height_m * 0.5
+      const r = obs.rect
+      const positions: Vec3[] = []
+      if (obs.section === "all") {
+        // Place two well-spaced sprites along full-aisle obstacles so they are visible from either end.
+        if (scene.horizontal) {
+          positions.push(
+            [r.x + r.w * 0.3, r.y + r.h * 0.5, zMid],
+            [r.x + r.w * 0.7, r.y + r.h * 0.5, zMid],
+          )
+        } else {
+          positions.push(
+            [r.x + r.w * 0.5, r.y + r.h * 0.3, zMid],
+            [r.x + r.w * 0.5, r.y + r.h * 0.7, zMid],
+          )
+        }
+      } else {
+        positions.push([obs.center[0], obs.center[1], zMid])
+      }
+      return {
+        id: obs.id,
+        kind: obs.kind,
+        positions,
+        heightM: obs.height_m,
+        forbidOverflight: obs.forbid_overflight,
+      }
+    })
+
+    // Compute concise tactical HUD banner for RTH or nearby/underneath obstacles
+    let banner: PovBanner | undefined
+    if (this.mission.rthDrones.has(frame.id)) {
+      banner = {
+        text:
+          this.language === "es"
+            ? "RTH ACTIVO · RETORNO A BASE"
+            : "RTH ACTIVE · RETURNING HOME",
+        severity: "warning",
+      }
+    } else {
+      const es = this.language === "es"
+      for (const obs of this.mission.activeObstacles) {
+        const inside2d =
+          pos[0] >= obs.rect.x - 0.5 &&
+          pos[0] <= obs.rect.x + obs.rect.w + 0.5 &&
+          pos[1] >= obs.rect.y - 0.5 &&
+          pos[1] <= obs.rect.y + obs.rect.h + 0.5
+        if (inside2d && !obs.forbid_overflight && pos[2] > obs.height_m) {
+          banner = {
+            text: es
+              ? `SOBREVUELO SEGURO · OBSTÁCULO ABAJO`
+              : `SAFE OVERFLIGHT · OBSTACLE BELOW`,
+            severity: "info",
+          }
+          break
+        }
+        const dist = Math.hypot(pos[0] - obs.center[0], pos[1] - obs.center[1])
+        if (obs.kind === "human" && dist < 8) {
+          banner = {
+            text: es ? "OPERARIO CERCA · NO SOBREVUELO" : "HUMAN NEARBY · NO OVERFLIGHT",
+            severity: "critical",
+          }
+          break
+        }
+      }
+    }
+
     const scanActive = activity === "inspecting" || activity === "verifying"
     const scanTarget =
       scanActive && frame.location ? (scene.targets.get(frame.location)?.position ?? null) : null
@@ -109,6 +183,7 @@ export class MissionPovAdapter extends PovTelemetrySource {
         level: frame.target_level,
         pct: frame.pct,
         occluded,
+        banner,
         electrical:
           frame.power_w !== undefined &&
           frame.voltage_v !== undefined &&
@@ -125,6 +200,7 @@ export class MissionPovAdapter extends PovTelemetrySource {
             : undefined,
       },
       neighbors,
+      obstacles,
       scanTarget,
       scanColor,
       scanActive,

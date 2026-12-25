@@ -185,8 +185,11 @@ export default function Settings({
           </div>
           <div className="pair">
             {field("levels")}
-            {field("columns")}
+            {field("bays")}
           </div>
+          <small className="bayNote">
+            {c.bays * 2} slots / {t.level.toLowerCase()} · {t.bayHint}
+          </small>
           <div className="pair">
             {field("aisle_width")}
             {field("rack_gap")}

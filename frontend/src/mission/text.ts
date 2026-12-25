@@ -1,6 +1,8 @@
 import type { Language } from "../model"
 import { stockText } from "../inventory/model"
 import { fleetText } from "../fleet/text"
+import type { CommandAlert } from "./model"
+import { elapsed, formatLocation } from "../fleet/model"
 
 const es = {
   title: "Misiones",
@@ -14,7 +16,14 @@ const es = {
   all: "Toda la bodega",
   level: "Nivel actual",
   rack: "Rack completo",
+  bay: "Cuerpo de rack (2 slots/nivel)",
+  bayLabel: "Cuerpo",
   custom: "Selección manual",
+  level1SkippedWarning:
+    "Nivel 1 omitido por picking manual. Cambia a Nivel 2+ o autoriza el Nivel 1.",
+  level1MapBanner: "NIVEL 1 · PICKING MANUAL (OMITIDO POR DRONES)",
+  level1OmittedBadge: "Nivel 1 omitido (picking)",
+  level1AuthorizedBadge: "Nivel 1 autorizado",
   targets: "Posiciones a inspeccionar",
   selected: "seleccionadas",
   assign: "Asignar drones",
@@ -77,7 +86,7 @@ const es = {
   idleDrone: "Sin tareas",
   distribution: "Reparto por dron",
   recentCapture: "Última captura simulada",
-  history: "Últimos eventos",
+  history: "Consola de mando",
   report: "Reporte de misión",
   view: "Ver reporte",
   reviewMsg: "Revisa la captura. Validarla no modifica el WMS.",
@@ -128,6 +137,8 @@ const es = {
   no_drone: "Asigna un dron activo.",
   duplicate: "Pallet duplicado. Selecciona también la corrección del origen.",
   targetsError: "Selecciona posiciones válidas.",
+  obstacleError: "Revisa pasillo, niveles o ventana de tiempo del obstáculo.",
+  interventionError: "Intervención no válida para el dron seleccionado.",
   problem: "Revisa los parámetros y la conexión con la API.",
   simulation: "Simulación",
   total: "Total",
@@ -144,7 +155,53 @@ const es = {
   patrolTag: "Pasillo",
   gateChecks: "puertas verificadas",
   aislePatrols: "pasillos patrullados",
+  commandCenter: "Centro de mando · Obstáculos",
+  humanPolicy: "Política activa: prohibido sobrevolar personas en todos los niveles.",
+  presets: "Escenarios rápidos",
+  presetHuman: "Operario P",
+  presetForklift: "Montacargas P",
+  presetPallet: "Pallet P",
+  aisleLabel: "Pasillo",
+  obstacleType: "Obstáculo",
+  sectionLabel: "Tramo",
+  durationLabel: "Ventana",
+  permanent: "Permanente",
+  temporary: "Temporal",
+  startAtS: "Inicio (s)",
+  endAtS: "Fin (s)",
+  durationForS: "Duración (s)",
+  addObstacle: "Agregar obstáculo",
+  injectLive: "Inyectar obstáculo en vivo",
+  injectNow: "Inyectar ahora",
+  clearObstacles: "Limpiar",
+  noObstacles: "Sin obstáculos configurados.",
+  kind_human: "Operario (no sobrevuelo)",
+  kind_forklift: "Montacargas (N1–N2)",
+  kind_pallet_floor: "Pallet en suelo (N1)",
+  kind_full_block: "Cierre total de pasillo",
+  section_all: "Todo el pasillo",
+  section_north: "Norte (despacho)",
+  section_center: "Centro",
+  section_south: "Sur (recepción)",
+  mapHuman: "HUMANO · NO VOLAR",
+  mapFullBlock: "CIERRE TOTAL",
+  mapForklift: "MONTACARGAS",
+  mapPallet: "PALLET",
+  mapClearAbove: "LIBRE",
+  rthButton: "RTH",
+  rthTitle: "Retorno inmediato a base y reasignación automática",
+  rthActive: "RTH activo",
+  blockedSlots: "Bloqueadas",
+  blockedBanner: "posiciones bloqueadas por seguridad u obstáculo",
+  deferredCount: "diferidas",
+  rthCount: "RTH",
+  consoleAll: "Todo",
+  consoleAlerts: "Alertas",
+  consoleEvents: "Eventos",
+  noAlerts: "Sin alertas ni decisiones tácticas aún.",
+  blockedListTitle: "Posiciones bloqueadas (excluidas de lectura WMS)",
 }
+
 const en: Record<keyof typeof es, string> = {
   title: "Missions",
   setup: "Inventory mission",
@@ -157,7 +214,14 @@ const en: Record<keyof typeof es, string> = {
   all: "Entire warehouse",
   level: "Current level",
   rack: "Whole rack",
+  bay: "Rack bay (2 slots/level)",
+  bayLabel: "Bay",
   custom: "Manual selection",
+  level1SkippedWarning:
+    "Level 1 is skipped for manual picking. Switch to Level 2+ or authorize Level 1.",
+  level1MapBanner: "LEVEL 1 · MANUAL PICKING (SKIPPED BY DRONES)",
+  level1OmittedBadge: "Level 1 skipped (picking)",
+  level1AuthorizedBadge: "Level 1 authorized",
   targets: "Inspection targets",
   selected: "selected",
   assign: "Assign drones",
@@ -219,7 +283,7 @@ const en: Record<keyof typeof es, string> = {
   idleDrone: "No tasks",
   distribution: "Drone assignments",
   recentCapture: "Last simulated capture",
-  history: "Recent events",
+  history: "Command console",
   report: "Mission report",
   view: "View report",
   reviewMsg: "Review this capture. Validation leaves WMS records unchanged.",
@@ -269,6 +333,8 @@ const en: Record<keyof typeof es, string> = {
   no_drone: "Assign an active drone.",
   duplicate: "Duplicate pallet. Select the source correction too.",
   targetsError: "Select valid locations.",
+  obstacleError: "Check obstacle aisle, levels, or time window.",
+  interventionError: "Invalid intervention for the selected drone.",
   problem: "Check the parameters and API connection.",
   simulation: "Simulation",
   total: "Total",
@@ -285,10 +351,57 @@ const en: Record<keyof typeof es, string> = {
   patrolTag: "Aisle",
   gateChecks: "gates verified",
   aislePatrols: "aisles patrolled",
+  commandCenter: "Command center · Obstacles",
+  humanPolicy: "Active policy: flying over humans is forbidden at all levels.",
+  presets: "Quick scenarios",
+  presetHuman: "Human A",
+  presetForklift: "Forklift A",
+  presetPallet: "Pallet A",
+  aisleLabel: "Aisle",
+  obstacleType: "Obstacle",
+  sectionLabel: "Section",
+  durationLabel: "Window",
+  permanent: "Permanent",
+  temporary: "Temporary",
+  startAtS: "Start (s)",
+  endAtS: "End (s)",
+  durationForS: "Duration (s)",
+  addObstacle: "Add obstacle",
+  injectLive: "Inject live obstacle",
+  injectNow: "Inject now",
+  clearObstacles: "Clear",
+  noObstacles: "No obstacles configured.",
+  kind_human: "Human operator (no overflight)",
+  kind_forklift: "Forklift (L1–L2)",
+  kind_pallet_floor: "Floor pallet (L1)",
+  kind_full_block: "Full aisle closure",
+  section_all: "Full aisle",
+  section_north: "North (dispatch)",
+  section_center: "Center",
+  section_south: "South (receiving)",
+  mapHuman: "HUMAN · NO FLY",
+  mapFullBlock: "FULL BLOCK",
+  mapForklift: "FORKLIFT",
+  mapPallet: "PALLET",
+  mapClearAbove: "CLEAR",
+  rthButton: "RTH",
+  rthTitle: "Immediate return to base and automatic task reassignment",
+  rthActive: "RTH active",
+  blockedSlots: "Blocked",
+  blockedBanner: "slots blocked by safety policy or obstacle",
+  deferredCount: "deferred",
+  rthCount: "RTH",
+  consoleAll: "All",
+  consoleAlerts: "Alerts",
+  consoleEvents: "Events",
+  noAlerts: "No tactical alerts or decisions yet.",
+  blockedListTitle: "Blocked locations (excluded from WMS reading)",
 }
+
 export function copy(language: Language) {
   return { ...fleetText[language], ...stockText[language], ...(language === "es" ? es : en) }
 }
+
 export function errorText(language: Language, error: string) {
   const t = copy(language)
   const [key, location] = error.split(" ")
@@ -298,6 +411,67 @@ export function errorText(language: Language, error: string) {
     insufficient_range: t.insufficient_range,
     duplicate: t.duplicate,
     targets: t.targetsError,
+    obstacle: t.obstacleError,
+    intervention: t.interventionError,
   }
   return [messages[key] || t.problem, location].join(" ")
+}
+
+export function formatAlert(alert: CommandAlert, language: Language): string {
+  const d = alert.detail ?? {}
+  const loc = formatLocation(alert.location, language)
+  const lvlPrefix = language === "es" ? "N" : "L"
+  const fmtLevels = (arr: unknown) =>
+    Array.isArray(arr) ? arr.map((n) => `${lvlPrefix}${n}`).join("–") : ""
+
+  if (language === "es") {
+    switch (alert.code) {
+      case "human_no_overflight":
+        return `Operario en ${loc}: sobrevuelo prohibido · ${d.count ?? 0} posiciones bloqueadas`
+      case "obstacle_blocked_slots":
+        return `Obstáculo en ${loc} (${fmtLevels(d.blocked_levels)}): ${d.count ?? 0} posiciones bloqueadas`
+      case "overflight_levels_clear":
+        return `${loc}: ${fmtLevels(d.free_levels)} libre sobre obstáculo (${fmtLevels(d.blocked_levels)})`
+      case "targets_deferred":
+        return `${alert.drone} difirió ${d.count ?? 0} posiciones en ${loc} hasta ${elapsed(Number(d.until_s ?? 0))}`
+      case "obstacle_cleared":
+        return `${loc} despejado · ${alert.drone} reanuda ${d.released ?? 0} posiciones`
+      case "live_obstacle_reroute":
+        return `${alert.drone} re-enrutó en vivo por obstáculo en ${loc || `Pasillo ${d.aisle ?? ""}`}`
+      case "rth_reassigned":
+        return `${alert.drone} en RTH · ${d.reassigned ?? 0} tareas reasignadas`
+      case "rth_no_backup":
+        return `${alert.drone} en RTH · sin respaldo para ${d.unassigned ?? 0} posiciones`
+      case "detour_out_of_range":
+        return `${loc}: desvío excede autonomía de batería`
+      case "level_1_omitted":
+        return `Política picking: ${d.count ?? 0} posiciones de Nivel 1 omitidas`
+      default:
+        return `${alert.code} ${loc}`.trim()
+    }
+  }
+  switch (alert.code) {
+    case "human_no_overflight":
+      return `Human in ${loc}: overflight forbidden · ${d.count ?? 0} slots blocked`
+    case "obstacle_blocked_slots":
+      return `Obstacle in ${loc} (${fmtLevels(d.blocked_levels)}): ${d.count ?? 0} slots blocked`
+    case "overflight_levels_clear":
+      return `${loc}: ${fmtLevels(d.free_levels)} clear above obstacle (${fmtLevels(d.blocked_levels)})`
+    case "targets_deferred":
+      return `${alert.drone} deferred ${d.count ?? 0} slots in ${loc} until ${elapsed(Number(d.until_s ?? 0))}`
+    case "obstacle_cleared":
+      return `${loc} cleared · ${alert.drone} resuming ${d.released ?? 0} slots`
+    case "live_obstacle_reroute":
+      return `${alert.drone} rerouted live around obstacle at ${loc || `Aisle ${d.aisle ?? ""}`}`
+    case "rth_reassigned":
+      return `${alert.drone} RTH active · ${d.reassigned ?? 0} tasks reassigned`
+    case "rth_no_backup":
+      return `${alert.drone} RTH active · no backup for ${d.unassigned ?? 0} slots`
+    case "detour_out_of_range":
+      return `${loc}: detour exceeds battery range`
+    case "level_1_omitted":
+      return `Picking policy: ${d.count ?? 0} Level 1 slots omitted`
+    default:
+      return `${alert.code} ${loc}`.trim()
+  }
 }

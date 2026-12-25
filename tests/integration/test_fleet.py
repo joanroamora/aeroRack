@@ -121,3 +121,16 @@ async def test_fleet_hardware_usage_degrades_soh_via_api(client):
     assert worn_d["health"]["soh_pct"] < fresh_d["health"]["soh_pct"]
     assert worn_d["health"]["autonomy_impact_pct"] < -15.0
     assert worn_d["health"]["overall_pct"] < fresh_d["health"]["overall_pct"]
+
+
+async def test_fleet_omit_level_1_via_api(client):
+    body = {
+        "config": {"drones": 2},
+        "drones": [{"model_id": "eyesee"}, {"model_id": "eyesee"}],
+        "include_level_1": False,
+    }
+    r = await client.post("/fleet/simulate", json=body)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["include_level_1"] is False
+    assert [d["assigned"] for d in data["drones"]] == [80, 80]

@@ -13,6 +13,7 @@ export function fromMetric(value: number, unit: Unit, power: 1 | 2 | 3 = 1) {
 export function toMetric(value: number, unit: Unit) {
   return value * metresPerUnit[unit]
 }
+export const SLOTS_PER_BAY = 2
 export type Config = {
   width: number
   depth: number
@@ -22,7 +23,7 @@ export type Config = {
   aisle_width: number
   racks: number
   rack_gap: number
-  columns: number
+  bays: number
   levels: number
   level_pitch: number
   pallet_width: number
@@ -34,6 +35,23 @@ export type Config = {
   capacity: number
   drones: number
 }
+export function slotsPerLevel(c: Pick<Config, "bays">) {
+  return c.bays * SLOTS_PER_BAY
+}
+export function parseLocation(id: string) {
+  const m = /^([^-]+)-L(\d+)-B(\d+)-S(\d+)$/.exec(id)
+  if (!m) return null
+  const level = Number(m[2])
+  const bay = Number(m[3])
+  const slot = Number(m[4])
+  return {
+    rack: m[1],
+    level,
+    bay,
+    slot,
+    slotIndex: (bay - 1) * SLOTS_PER_BAY + (slot - 1),
+  }
+}
 export type Numeric = Exclude<keyof Config, "orientation">
 export type Point = { x: number; y: number }
 export type Moves = Record<string, Point>
@@ -43,7 +61,11 @@ export type Rack = {
   rect: Rect
   aisle: number
   side: number
-  levels: { number: number; locations: (Point & { id: string; z: number })[] }[]
+  bays: number
+  levels: {
+    number: number
+    locations: (Point & { id: string; bay: number; slot: number; z: number })[]
+  }[]
 }
 export type Plan = {
   config: Config
@@ -71,7 +93,7 @@ export const initial: Config = {
   aisle_width: 3,
   racks: 8,
   rack_gap: 0.4,
-  columns: 10,
+  bays: 5,
   levels: 3,
   level_pitch: 1.8,
   pallet_width: 1,
@@ -164,7 +186,11 @@ export const strings = {
     horizontal: "Horizontal",
     aisles: "Pasillos",
     racks: "Racks",
-    columns: "Posiciones por nivel",
+    bays: "Cuerpos por rack",
+    bay: "Cuerpo",
+    bayPlural: "cuerpos",
+    bayHint: "2 slots por cuerpo (paral a paral)",
+    slotNum: "Slot",
     levels: "Niveles",
     aisle_width: "Ancho de pasillo",
     rack_gap: "Separación",
@@ -252,7 +278,11 @@ export const strings = {
     horizontal: "Horizontal",
     aisles: "Aisles",
     racks: "Racks",
-    columns: "Slots per level",
+    bays: "Bays per rack",
+    bay: "Bay",
+    bayPlural: "bays",
+    bayHint: "2 slots per bay (upright to upright)",
+    slotNum: "Slot",
     levels: "Levels",
     aisle_width: "Aisle width",
     rack_gap: "Rack gap",

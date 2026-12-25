@@ -9,12 +9,14 @@ export class CargoTemplate extends TextureTemplate {
   private readonly level: number
   private readonly kind: "box" | "bin"
   private readonly layers: number
+  private readonly baySlot: 1 | 2
 
-  constructor(level: number, kind: "box" | "bin", layers: number) {
+  constructor(level: number, kind: "box" | "bin", layers: number, baySlot: 1 | 2 = 1) {
     super(32, 32)
     this.level = level
     this.kind = kind
     this.layers = Math.max(1, Math.min(3, layers))
+    this.baySlot = baySlot
   }
 
   protected paint(): void {
@@ -24,7 +26,9 @@ export class CargoTemplate extends TextureTemplate {
     const back = shadeAbgr(hslStringToAbgr(pal.shadow), 0.5)
 
     // Recessed background
-    this.fillRect(3, 0, 26, 27, back)
+    const leftEdge = this.baySlot === 1 ? 3 : 0
+    const rightEdge = this.baySlot === 2 ? 29 : 32
+    this.fillRect(leftEdge, 0, rightEdge - leftEdge, 27, back)
 
     // Wooden pallet sitting on top of the load beam (y = 24..26)
     this.fillRect(4, 24, 24, 3, POV_PALETTE.palletWood)
@@ -62,19 +66,19 @@ export class CargoTemplate extends TextureTemplate {
     this.pixel(15, 19, POV_PALETTE.ink)
     this.pixel(15, 20, POV_PALETTE.ink)
 
-    // Frame uprights & orange load beam in foreground
-    for (const ux of [0, 29]) {
-      this.fillRect(ux, 0, 3, 32, accent)
-      this.fillRect(ux + 1, 0, 1, 32, light)
-      for (let y = 2; y < 28; y += 5) {
-        this.pixel(ux + 2, y, POV_PALETTE.ink)
-      }
+    // Structural paral only on outer edge of the 2-slot cuerpo + continuous orange beam
+    const uprightX = this.baySlot === 1 ? 0 : 29
+    this.fillRect(uprightX, 0, 3, 32, accent)
+    this.fillRect(uprightX + 1, 0, 1, 32, light)
+    for (let y = 2; y < 28; y += 5) {
+      this.pixel(uprightX + 2, y, POV_PALETTE.ink)
     }
     this.fillRect(0, 0, 32, 1, POV_PALETTE.ink)
     this.fillRect(0, 27, 32, 5, POV_PALETTE.ink)
-    this.fillRect(2, 28, 28, 3, POV_PALETTE.beamOrange)
-    this.fillRect(2, 28, 28, 1, POV_PALETTE.beamHighlight)
-    this.fillRect(0, 28, 2, 3, light)
-    this.fillRect(30, 28, 2, 3, light)
+    const beamStart = this.baySlot === 1 ? 2 : 0
+    const beamEnd = this.baySlot === 2 ? 30 : 32
+    this.fillRect(beamStart, 28, beamEnd - beamStart, 3, POV_PALETTE.beamOrange)
+    this.fillRect(beamStart, 28, beamEnd - beamStart, 1, POV_PALETTE.beamHighlight)
+    this.fillRect(this.baySlot === 1 ? 0 : 30, 28, 2, 3, light)
   }
 }

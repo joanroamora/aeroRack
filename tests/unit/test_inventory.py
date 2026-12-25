@@ -50,7 +50,7 @@ def test_boundary_counts_and_labels(warehouse, occupancy, discrepancies):
 def test_full_cycle_conserves_stock_and_tracks_approval(warehouse, post):
     scenario = Scenario(1, 0, 0)
     stock = randomize(warehouse, scenario)
-    a, b = "R01-L01-C01", "R03-L03-C02"
+    a, b = "R01-L01-B01-S01", "R03-L03-B01-S02"
     commands = [
         Movement("receive", "", "IN01", post, "SKU-001", 2),
         Movement("putaway", "IN01", a, post),
@@ -74,11 +74,11 @@ def test_wms_conflict_rejects_both_changes(warehouse):
     stock.apply(Movement("receive", "", "IN01", True, "SKU-001", 1))
     snapshot = deepcopy(stock)
     with pytest.raises(StockError, match="wms_occupied"):
-        stock.apply(Movement("putaway", "IN01", "R01-L01-C01", True))
+        stock.apply(Movement("putaway", "IN01", "R01-L01-B01-S01", True))
     assert stock == snapshot
-    stock.apply(Movement("putaway", "IN01", "R01-L01-C01", False))
+    stock.apply(Movement("putaway", "IN01", "R01-L01-B01-S01", False))
     assert stock.wms == snapshot.wms
-    assert stock.differences()["R01-L01-C01"] == "identity"
+    assert stock.differences()["R01-L01-B01-S01"] == "identity"
 
 
 def test_record_does_not_silently_correct_wrong_counts(warehouse):
@@ -97,10 +97,10 @@ def test_record_does_not_silently_correct_wrong_counts(warehouse):
         Movement("receive", "", "IN01", False, "SKU-002", 1),
         Movement("receive", "", "IN02", True, "NOPE", 1),
         Movement("receive", "", "IN02", True, "SKU-001", 999),
-        Movement("transfer", "IN01", "R01-L01-C01", False),
-        Movement("putaway", "IN01", "R99-L01-C01", False),
-        Movement("putaway", "IN01", "R01-L01-C01", True),
-        Movement("dispatch", "R01-L01-C01", "OUT01", False),
+        Movement("transfer", "IN01", "R01-L01-B01-S01", False),
+        Movement("putaway", "IN01", "R99-L01-B01-S01", False),
+        Movement("putaway", "IN01", "R01-L01-B01-S01", True),
+        Movement("dispatch", "R01-L01-B01-S01", "OUT01", False),
     ],
 )
 def test_atomic_rejection(warehouse, invalid):

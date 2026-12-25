@@ -15,8 +15,13 @@ def test_fixture():
     assert len(plan.aisles) == 4
     assert [g.role for g in plan.gates] == ["receiving"] * 2 + ["dispatch"] * 2
     assert plan.stations[0].capacity == 2
-    assert plan.racks[0].levels[1].locations[0].id == "R01-L02-C01"
-    assert plan.racks[0].levels[1].locations[0].z == 1.8
+    assert plan.racks[0].bays == 5
+    first_l2 = plan.racks[0].levels[1].locations[0]
+    assert first_l2.id == "R01-L02-B01-S01"
+    assert first_l2.bay == 1 and first_l2.slot == 1
+    assert first_l2.z == 1.8
+    assert plan.racks[0].levels[1].locations[1].id == "R01-L02-B01-S02"
+    assert plan.racks[0].levels[1].locations[2].id == "R01-L02-B02-S01"
     assert LayoutPlanner(replace(plan.config, levels=4)).generate().positions == 320
 
 

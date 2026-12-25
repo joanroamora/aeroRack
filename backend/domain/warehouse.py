@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import Literal
 
+SLOTS_PER_BAY = 2
+
 
 class LayoutError(ValueError):
     def __init__(self, code: str, **details):
@@ -18,7 +20,7 @@ class WarehouseConfig:
     aisle_width: float = 3
     racks: int = 8
     rack_gap: float = 0.4
-    columns: int = 10
+    bays: int = 5
     levels: int = 3
     level_pitch: float = 1.8
     pallet_width: float = 1
@@ -36,7 +38,8 @@ class WarehouseConfig:
             (0.1, 50, ("aisle_width", "pallet_width", "pallet_depth", "level_pitch")),
             (0, 10, ("rack_gap", "slot_gap")),
             (1, 64, ("aisles", "levels", "capacity")),
-            (1, 256, ("racks", "columns")),
+            (1, 128, ("bays",)),
+            (1, 256, ("racks",)),
             (0, 100, ("receiving", "dispatch", "chargers", "drones")),
         )
         for lower, upper, fields in bounded:
@@ -48,6 +51,14 @@ class WarehouseConfig:
             raise LayoutError("aisles")
         if self.racks * self.columns * self.levels > 50_000:
             raise LayoutError("limit")
+
+    @property
+    def slots_per_bay(self) -> int:
+        return SLOTS_PER_BAY
+
+    @property
+    def columns(self) -> int:
+        return self.bays * SLOTS_PER_BAY
 
     @property
     def horizontal(self) -> bool:
@@ -82,6 +93,8 @@ class Rect:
 @dataclass(frozen=True, slots=True)
 class StorageLocation:
     id: str
+    bay: int
+    slot: int
     x: float
     y: float
     z: float
@@ -99,6 +112,7 @@ class Rack:
     rect: Rect
     aisle: int
     side: int
+    bays: int
     levels: list[StorageLevel]
 
     @classmethod
@@ -106,18 +120,26 @@ class Rack:
         levels = []
         for level in range(1, config.levels + 1):
             locations = []
-            for column in range(1, config.columns + 1):
-                dx, dy = config.axes(config.pallet_depth / 2, config.pitch * (column - 0.5))
-                locations.append(
-                    StorageLocation(
-                        f"{key}-L{level:02}-C{column:02}",
-                        round(rect.x + dx, 3),
-                        round(rect.y + dy, 3),
-                        round((level - 1) * config.level_pitch, 3),
+            slot_index = 0
+            for bay in range(1, config.bays + 1):
+                for slot in range(1, SLOTS_PER_BAY + 1):
+                    slot_index += 1
+                    dx, dy = config.axes(
+                        config.pallet_depth / 2,
+                        config.pitch * (slot_index - 0.5),
                     )
-                )
+                    locations.append(
+                        StorageLocation(
+                            f"{key}-L{level:02}-B{bay:02}-S{slot:02}",
+                            bay,
+                            slot,
+                            round(rect.x + dx, 3),
+                            round(rect.y + dy, 3),
+                            round((level - 1) * config.level_pitch, 3),
+                        )
+                    )
             levels.append(StorageLevel(level, locations))
-        return cls(key, rect, aisle, side, levels)
+        return cls(key, rect, aisle, side, config.bays, levels)
 
 
 @dataclass(frozen=True, slots=True)

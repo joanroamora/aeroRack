@@ -2,6 +2,7 @@ import { AssetRegistry, sharedAssets } from "../assets/AssetRegistry"
 import { mixAbgr, POV_PALETTE, shadeAbgr } from "../assets/palette"
 import type { PixelSurface } from "../assets/TextureTemplate"
 import { DroneEntity } from "../domain/DroneEntity"
+import { ObstacleEntity } from "../domain/ObstacleEntity"
 import type { CameraPose, PovSceneInput, Vec3 } from "../domain/types"
 import type { WarehouseScene3D } from "../scene/WarehouseScene3D"
 import { DepthBuffer } from "./DepthBuffer"
@@ -111,8 +112,8 @@ export class DoomRenderer {
       const colCount = rack.rack.levels[0]?.locations.length ?? 0
       for (const bay of rack.bays) {
         const tex = bay.cargo
-          ? this.assets.getCargoBay(bay.level, bay.cargo.packaging, bay.cargo.fillRatio)
-          : this.assets.getRackBay(bay.level)
+          ? this.assets.getCargoBay(bay.level, bay.cargo.packaging, bay.cargo.fillRatio, bay.slot)
+          : this.assets.getRackBay(bay.level, bay.slot)
         // Front face facing the aisle
         this.drawQuad(
           bay.x0,
@@ -139,7 +140,7 @@ export class DoomRenderer {
           bay.by0,
           bay.zBottom,
           bay.zTop,
-          this.assets.getRackBay(bay.level),
+          this.assets.getRackBay(bay.level, bay.slot === 1 ? 2 : 1),
           0.62,
           pose,
           fx,
@@ -191,7 +192,30 @@ export class DoomRenderer {
       }
     }
 
-    // 6. Render neighboring drones as animated 16-bit billboards
+    // 6. Render active 3D aisle obstacles (humans, forklifts, floor pallets, closures)
+    const beaconPhase = Math.floor(animTimeS * 3) % 2
+    for (const obs of input.obstacles ?? []) {
+      const sprite = this.assets.getObstacleSprite(obs.kind, beaconPhase)
+      for (const pos of obs.positions) {
+        const entity = new ObstacleEntity(obs, pos)
+        if (!entity.isWithinRange(pose.x, pose.y, VIEW_DISTANCE)) continue
+        this.drawSprite(
+          entity.center,
+          entity.worldWidth,
+          entity.worldHeight,
+          sprite,
+          pose,
+          fx,
+          fy,
+          rx,
+          ry,
+          focal,
+          horizonY,
+        )
+      }
+    }
+
+    // 7. Render neighboring drones as animated 16-bit billboards
     const rotorPhase = Math.floor(animTimeS * 18) % 2
     for (const neighbor of input.neighbors) {
       const entity = new DroneEntity(neighbor)

@@ -12,8 +12,20 @@ import { levelPalette } from "../rendering/levels"
 import { Level } from "./Level"
 import { Pins } from "../fleet/Playback"
 import { elapsed, formatLocation } from "../fleet/model"
-import type { Mission } from "./model"
+import type { Mission, ResolvedObstacle } from "./model"
 import { copy } from "./text"
+
+function obstacleBadge(obs: ResolvedObstacle, level: number, language: Language, blocking: boolean) {
+  const t = copy(language)
+  const lp = language === "es" ? "N" : "L"
+  if (!blocking) return `${lp}${level} ${t.mapClearAbove}`
+  if (obs.kind === "human") return t.mapHuman
+  if (obs.kind === "full_block") return t.mapFullBlock
+  const lvls = obs.blocked_levels
+  const span =
+    lvls.length > 1 ? `${lp}${lvls[0]}–${lp}${lvls[lvls.length - 1]}` : `${lp}${lvls[0] ?? 1}`
+  return `${obs.kind === "forklift" ? t.mapForklift : t.mapPallet} ${span}`
+}
 
 export function MissionMap({
   m,
@@ -34,13 +46,101 @@ export function MissionMap({
   const active = new Map(m.inspecting.map((f) => [f.location, f]))
   const showGates = m.run ? m.run.input.include_gates : m.includeGates && plan.gates.length > 0
   const showPatrol = m.run ? m.run.input.include_patrol : m.includePatrol
+  const level1Omitted =
+    level === 1 && !(m.run ? m.run.input.include_level_1 : m.includeLevel1)
   return (
     <>
+      {level1Omitted && (
+        <div className="level1OmittedBanner" data-level1-omitted="true">
+          {t.level1MapBanner}
+        </div>
+      )}
       <svg
         className="flightPath"
         width={ratio * plan.config.width}
         height={ratio * plan.config.depth}
       >
+        <defs>
+          <pattern
+            id="obsHatchCritical"
+            width="10"
+            height="10"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width="10" height="10" fill="rgba(217, 56, 58, 0.22)" />
+            <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(217, 56, 58, 0.55)" strokeWidth="4" />
+          </pattern>
+          <pattern
+            id="obsHatchWarning"
+            width="10"
+            height="10"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width="10" height="10" fill="rgba(217, 119, 6, 0.22)" />
+            <line x1="0" y1="0" x2="0" y2="10" stroke="rgba(217, 119, 6, 0.5)" strokeWidth="4" />
+          </pattern>
+        </defs>
+        {m.activeObstacles.map((obs) => {
+          const blocking = obs.forbid_overflight || obs.blocked_levels.includes(level)
+          const rx = obs.rect.x * ratio
+          const ry = obs.rect.y * ratio
+          const rw = obs.rect.w * ratio
+          const rh = obs.rect.h * ratio
+          const cx = rx + rw / 2
+          const cy = ry + rh / 2
+          const fill = !blocking
+            ? "rgba(10, 154, 115, 0.08)"
+            : obs.forbid_overflight
+              ? "url(#obsHatchCritical)"
+              : "url(#obsHatchWarning)"
+          const stroke = !blocking ? "#0a9a73" : obs.forbid_overflight ? "#d9383a" : "#d97706"
+          const pillBg = !blocking ? "#0a7d5e" : obs.forbid_overflight ? "#b91c1c" : "#b45309"
+          const label = obstacleBadge(obs, level, language, blocking)
+          const fontSize = label.length > 13 ? 8 : 9
+          const pillW = Math.max(54, label.length * (fontSize * 0.64) + 12)
+          return (
+            <g
+              key={obs.id}
+              data-obstacle={obs.id}
+              data-obstacle-kind={obs.kind}
+              data-obstacle-state={blocking ? "blocking" : "underneath"}
+            >
+              <rect
+                x={rx + 1}
+                y={ry + 1}
+                width={Math.max(2, rw - 2)}
+                height={Math.max(2, rh - 2)}
+                rx={4}
+                fill={fill}
+                stroke={stroke}
+                strokeWidth={blocking ? 2 : 1.5}
+                strokeDasharray={blocking ? undefined : "5 4"}
+              />
+              <rect
+                x={cx - pillW / 2}
+                y={cy - 9}
+                width={pillW}
+                height={18}
+                rx={4}
+                fill={pillBg}
+                opacity={blocking ? 0.94 : 0.85}
+              />
+              <text
+                x={cx}
+                y={cy + 3}
+                textAnchor="middle"
+                fill="#ffffff"
+                fontSize={fontSize}
+                fontWeight={700}
+                fontFamily="Inter, system-ui, sans-serif"
+              >
+                {label}
+              </text>
+            </g>
+          )
+        })}
         {route && (
           <path
             d={route
@@ -125,14 +225,15 @@ export function MissionMap({
           r.levels[level - 1].locations.map((loc) => {
             if (!m.targets.has(loc.id)) return null
             const here = active.get(loc.id),
-              done = m.latest.has(loc.id)
-            if (!here && !done && m.targets.size > 3500) return null
+              done = m.latest.has(loc.id),
+              blocked = !done && !here && m.blockedLocations.has(loc.id)
+            if (!here && !done && !blocked && m.targets.size > 3500) return null
             const radius = Math.min(
               5,
               ratio * Math.min(horizontal ? r.rect.h : r.rect.w, plan.config.pallet_width) * 0.22,
             )
             return (
-              <g key={loc.id}>
+              <g key={loc.id} data-blocked-slot={blocked ? loc.id : undefined}>
                 {here && here.state !== "NAVIGATING" && (
                   <line
                     data-scan={loc.id}
@@ -148,8 +249,8 @@ export function MissionMap({
                   cx={loc.x * ratio}
                   cy={loc.y * ratio}
                   r={here ? radius * 1.8 : radius}
-                  fill={here ? "#ffcd35" : done ? "#0a9a73" : "#fff"}
-                  stroke={done ? "#fff" : "#172942"}
+                  fill={here ? "#ffcd35" : done ? "#0a9a73" : blocked ? "#fee2e2" : "#fff"}
+                  stroke={done ? "#fff" : blocked ? "#d9383a" : "#172942"}
                   strokeWidth={1.5}
                 />
               </g>
@@ -166,25 +267,31 @@ export function MissionMap({
           const reading = f.state === "SCANNING" || f.state === "PROCESSING"
           const prefix = reading ? "" : "→ "
           const loc = formatLocation(f.location, language)
-          const badge = floor
-            ? prefix + (language === "es" ? "N" : "L") + floor
-            : f.location && f.state !== "RETURNING" && f.state !== "IDLE"
-              ? prefix + loc
-              : undefined
-          const color = floor
-            ? levelPalette(floor).accent
-            : f.task === "gate_verification" && f.state !== "RETURNING" && f.state !== "IDLE"
-              ? f.location.startsWith("OUT")
-                ? "#d96b1f"
-                : "#088f7b"
-              : f.task === "aisle_patrol" && f.state !== "RETURNING" && f.state !== "IDLE"
-                ? "#4c5fd5"
+          const isRth = m.rthDrones.has(f.id) && f.state === "RETURNING"
+          const badge = isRth
+            ? "RTH"
+            : floor
+              ? prefix + (language === "es" ? "N" : "L") + floor
+              : f.location && f.state !== "RETURNING" && f.state !== "IDLE"
+                ? prefix + loc
                 : undefined
+          const color = isRth
+            ? "#d97706"
+            : floor
+              ? levelPalette(floor).accent
+              : f.task === "gate_verification" && f.state !== "RETURNING" && f.state !== "IDLE"
+                ? f.location.startsWith("OUT")
+                  ? "#d96b1f"
+                  : "#088f7b"
+                : f.task === "aisle_patrol" && f.state !== "RETURNING" && f.state !== "IDLE"
+                  ? "#4c5fd5"
+                  : undefined
           return {
             id: f.id,
             position: f.position,
             title: [
               t[f.state],
+              isRth && t.rthActive,
               floor && prefix + strings[language].level + " " + floor,
               loc && f.state !== "IDLE" && loc,
             ]

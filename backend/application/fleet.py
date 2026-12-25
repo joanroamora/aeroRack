@@ -84,9 +84,10 @@ class Fleet:
 
 
 class FleetTrial(Fleet):
-    def __init__(self, plan: Warehouse, units: list[DroneSetup]):
+    def __init__(self, plan: Warehouse, units: list[DroneSetup], include_level_1: bool = True):
         super().__init__(plan, units)
         c = plan.config
+        self.include_level_1 = include_level_1 or c.levels <= 1
         _, self.length = c.axes(c.width, c.depth)
         self.bottom_v = self.length - SERVICE + STRIP_OFFSET
         self.top_v = SERVICE - STRIP_OFFSET
@@ -110,6 +111,8 @@ class FleetTrial(Fleet):
             center = self.aisle_centers[aisle_num - 1]
             racks = racks_by_aisle[aisle_num]
             for level_idx in range(c.levels):
+                if level_idx == 0 and not self.include_level_1:
+                    continue
                 level_stops = []
                 for rack in racks:
                     cross = center + rack.side * c.aisle_width / 4
@@ -478,6 +481,7 @@ class FleetTrial(Fleet):
         self.clock.run()
         return {
             "version": 1,
+            "include_level_1": self.include_level_1,
             "duration_s": round(self.clock.now, 6),
             "drones": [
                 {

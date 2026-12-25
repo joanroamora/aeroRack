@@ -1,11 +1,14 @@
 import { test, expect, type Page } from "@playwright/test"
 import { readFile } from "node:fs/promises"
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
-async function example(page: Page) {
+async function example(page: Page, authorizeLevel1 = true) {
   await page.locator("nav").getByLabel("Misiones").click()
   await expect(button(page, "Generar ejemplo")).toBeEnabled()
   await button(page, "Generar ejemplo").click()
   await expect(button(page, "Iniciar misión")).toBeEnabled()
+  if (authorizeLevel1) {
+    await page.locator('[data-mission-l1="authorize"]').click()
+  }
 }
 async function download(page: Page, name: string) {
   const download = page.waitForEvent("download")
@@ -117,15 +120,15 @@ test("narrow mission playback and report remain usable", async ({ page }) => {
   await button(page, "Ir al final").click()
   await button(page, "Reporte de misión").click()
   await expect(page.getByRole("dialog")).toBeVisible()
-  await expect(page.locator(".missionReport .missionWarning")).toContainText("234/240")
+  await expect(page.locator(".missionReport .missionWarning")).toContainText("237/240")
   await page.screenshot({ path: "../.tmp/mission-mobile.png" })
-  await button(page, "Reinspeccionar ilegibles (6)").click()
+  await button(page, "Reinspeccionar ilegibles (3)").click()
   await button(page, "Ir al final").click()
   await button(page, "Reporte de misión").click()
   const repeat = JSON.parse(await download(page, "JSON"))
-  expect(repeat.input.rechecks).toHaveLength(6)
+  expect(repeat.input.rechecks).toHaveLength(3)
   expect(repeat.result.report.readable).toBe(240)
-  expect(repeat.result.observations).toHaveLength(246)
+  expect(repeat.result.observations).toHaveLength(243)
   await button(page, "Cerrar reporte").click()
   await expect(page.locator(".missionStrip")).toContainText("240/240")
 })
@@ -149,7 +152,7 @@ test("the drone moves between opposite faces and follows a selected upper level"
   const pin = page.locator('[data-drone="D01"]')
   const drone = page.locator('[data-mission-drone="D01"]')
   const validate = button(page, "Validar y continuar")
-  for (const [i, key] of ["R01-L01-C05", "R02-L01-C05", "R02-L03-C05"].entries()) {
+  for (const [i, key] of ["R01-L01-B03-S01", "R02-L01-B03-S01", "R02-L03-B03-S01"].entries()) {
     const level = i === 2 ? 3 : 1
     await expect(page.locator(".camera code")).toHaveText(key, { timeout: 10000 })
     await expect(validate).toBeVisible()
@@ -227,4 +230,29 @@ test("mission can include gate verification and aisle patrol alongside rack insp
   expect(data.result.report.gate_checks).toBe(4)
   expect(data.result.report.aisle_patrols).toBe(4)
   expect(data.result.task_checks).toHaveLength(8)
+})
+test("omitting level 1 by default skips picking floor and supports bay-level inspection scope", async ({
+  page,
+}) => {
+  await example(page, false)
+  // Default omits Level 1 -> 160 positions across Levels 2 & 3 and picking banner on Level 1.
+  await expect(page.locator('[data-mission-l1="omit"]')).toHaveAttribute("aria-pressed", "true")
+  await expect(page.locator(".targetCount strong")).toHaveText("160")
+  await expect(page.locator("[data-level1-omitted]")).toBeVisible()
+  // Bay scope inspects 2 slots per authorized level (4 slots across L02 & L03).
+  await page.getByLabel("Posiciones a inspeccionar").selectOption("bay")
+  await page.getByLabel("Cuerpo", { exact: true }).selectOption("2")
+  await expect(page.locator(".targetCount strong")).toHaveText("4")
+  await button(page, "Iniciar misión").click()
+  await button(page, "Ir al final").click()
+  await button(page, "Ver reporte").click()
+  const data = JSON.parse(await download(page, "JSON"))
+  expect(data.result.report.include_level_1).toBe(false)
+  expect(data.result.report.positions).toBe(4)
+  expect(data.result.observations.map((o: { location: string }) => o.location).sort()).toEqual([
+    "R01-L02-B02-S01",
+    "R01-L02-B02-S02",
+    "R01-L03-B02-S01",
+    "R01-L03-B02-S02",
+  ])
 })

@@ -71,6 +71,32 @@ export class HudRenderer {
       ctx.fillRect(cx, cy + 3, 1, 3)
     }
 
+    // Command center status banner (RTH or active aisle obstacle policy)
+    if (snapshot.banner && !snapshot.occluded) {
+      const bg =
+        snapshot.banner.severity === "critical"
+          ? "rgba(155, 24, 38, 0.86)"
+          : snapshot.banner.severity === "warning"
+            ? "rgba(162, 92, 12, 0.86)"
+            : "rgba(16, 84, 128, 0.82)"
+      const border =
+        snapshot.banner.severity === "critical"
+          ? "#ff7c8a"
+          : snapshot.banner.severity === "warning"
+            ? "#ffd166"
+            : "#6ecbff"
+      const textW = ctx.measureText(snapshot.banner.text).width
+      const boxW = Math.min(width - 12, textW + 14)
+      const boxX = (width - boxW) / 2
+      ctx.fillStyle = bg
+      ctx.fillRect(boxX, 19, boxW, 14)
+      ctx.strokeStyle = border
+      ctx.lineWidth = 1
+      ctx.strokeRect(boxX + 0.5, 19.5, boxW - 1, 13)
+      ctx.fillStyle = "#ffffff"
+      ctx.fillText(snapshot.banner.text, (width - textW) / 2, 26)
+    }
+
     // Occlusion alert banner in center
     if (snapshot.occluded) {
       ctx.fillStyle = "rgba(130, 20, 36, 0.85)"

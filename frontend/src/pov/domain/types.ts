@@ -29,6 +29,21 @@ export type PovElectrical = {
   autonomyS: number
 }
 
+export type PovObstacleKind = "human" | "forklift" | "pallet_floor" | "full_block"
+
+export type PovObstacle = {
+  id: string
+  kind: PovObstacleKind
+  positions: Vec3[]
+  heightM: number
+  forbidOverflight: boolean
+}
+
+export type PovBanner = {
+  text: string
+  severity: "info" | "warning" | "critical"
+}
+
 export type DronePovSnapshot = {
   id: string
   model: string
@@ -44,6 +59,7 @@ export type DronePovSnapshot = {
   pct: number
   occluded: boolean
   electrical?: PovElectrical
+  banner?: PovBanner
 }
 
 export type NeighborDrone = {
@@ -63,6 +79,7 @@ export type CargoVisual = {
 export type PovSceneInput = {
   active: DronePovSnapshot
   neighbors: NeighborDrone[]
+  obstacles?: PovObstacle[]
   scanTarget: Vec3 | null
   scanColor: string
   scanActive: boolean

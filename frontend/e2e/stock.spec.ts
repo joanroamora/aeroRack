@@ -73,11 +73,11 @@ test("receive, put away, transfer and ship with explicit digital posting", async
   }
   await move("Recibir", "", "IN02")
   await expect(page.locator(".staged")).toContainText("IN02")
-  await move("Almacenar", "IN02", "R01-L02-C02")
-  await expect(page.locator(".inspector>code")).toHaveText("R01-L02-C02")
-  await move("Trasladar", "R01-L02-C02", "R04-L03-C10")
-  await expect(page.locator(".inspector>code")).toHaveText("R04-L03-C10")
-  await move("Despachar", "R04-L03-C10", "OUT01")
+  await move("Almacenar", "IN02", "R01-L02-B01-S02")
+  await expect(page.locator(".inspector>code")).toHaveText("R01-L02-B01-S02")
+  await move("Trasladar", "R01-L02-B01-S02", "R04-L03-B05-S02")
+  await expect(page.locator(".inspector>code")).toHaveText("R04-L03-B05-S02")
+  await move("Despachar", "R04-L03-B05-S02", "OUT01")
   const result = (await exported(page)).inventory
   expect(result.physical.slots).toEqual({})
   expect(result.wms.slots).toEqual({})

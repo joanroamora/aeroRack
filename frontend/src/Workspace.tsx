@@ -23,8 +23,11 @@ import {
   Columns3,
 } from "lucide-react"
 import {
+  SLOTS_PER_BAY,
   display,
   fromMetric,
+  parseLocation,
+  slotsPerLevel,
   validMove,
   type Plan,
   type Point,
@@ -98,7 +101,8 @@ function Inspector({
   layer: Layer
   language: Language
 }) {
-  const location = rack.levels[level - 1].locations[slot]
+  const location = rack.levels[level - 1].locations[slot] ?? rack.levels[level - 1].locations[0]
+  const bayPrefix = language === "es" ? "C" : "B"
   return (
     <aside key={rack.id} className={"inspector floating" + (alignLeft ? " leftInspector" : "")}>
       <div className="inspectorHead">
@@ -108,11 +112,20 @@ function Inspector({
         </button>
       </div>
       <p>
-        {t.aisle} {rack.aisle} · {rack.levels.length * rack.levels[0].locations.length}{" "}
-        {t.positions.toLowerCase()}
+        {t.aisle} {rack.aisle} · {rack.bays} {t.bayPlural} ·{" "}
+        {rack.levels.length * rack.levels[0].locations.length} {t.positions.toLowerCase()}
       </p>
       <h3>{t.elevation}</h3>
       <div className="elevation">
+        <div className="bayHeader">
+          <strong aria-hidden="true" />
+          {Array.from({ length: rack.bays }, (_, b) => (
+            <span key={b} className="bayLabel">
+              {bayPrefix}
+              {String(b + 1).padStart(2, "0")}
+            </span>
+          ))}
+        </div>
         {rack.levels
           .slice()
           .reverse()
@@ -123,26 +136,39 @@ function Inspector({
               style={levelStyle(l.number)}
             >
               <strong>{l.number}</strong>
-              {l.locations.map((s, i) => (
-                <button
-                  aria-label={s.id}
-                  title={s.id}
-                  key={s.id}
-                  className={
-                    stock
-                      ? (stock[layer].slots[s.id] ? "filled " : "unfilled ") +
-                        (stock.differences[s.id] ? "mismatch" : "")
-                      : undefined
-                  }
-                  aria-pressed={s.id === location.id}
-                  onClick={() => choose(l.number, i)}
-                />
+              {Array.from({ length: rack.bays }, (_, b) => (
+                <div key={b} className="bayGroup" data-bay={b + 1}>
+                  {l.locations
+                    .slice(b * SLOTS_PER_BAY, (b + 1) * SLOTS_PER_BAY)
+                    .map((s, sIdx) => {
+                      const flatIndex = b * SLOTS_PER_BAY + sIdx
+                      return (
+                        <button
+                          aria-label={s.id}
+                          title={`${s.id} · ${t.bay} ${s.bay} · ${t.slotNum} ${s.slot}`}
+                          key={s.id}
+                          className={
+                            stock
+                              ? (stock[layer].slots[s.id] ? "filled " : "unfilled ") +
+                                (stock.differences[s.id] ? "mismatch" : "")
+                              : undefined
+                          }
+                          aria-pressed={s.id === location.id}
+                          onClick={() => choose(l.number, flatIndex)}
+                        />
+                      )
+                    })}
+                </div>
               ))}
             </div>
           ))}
       </div>
       <h3>{t.slot}</h3>
       <code>{location.id}</code>
+      <p className="slotHierarchy">
+        Rack {rack.id} · {t.level} {level} · {t.bay} {String(location.bay).padStart(2, "0")} ·{" "}
+        {t.slotNum} {location.slot}
+      </p>
       <div className="coords">
         {(["x", "y", "z"] as const).map((k) => (
           <span key={k}>
@@ -189,13 +215,15 @@ export default function Workspace({
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState(zero)
   const selected = selection.split("-")[0]
-  const slot = Number(selection.split("-C")[1] || 1) - 1
+  const parsedSelection = parseLocation(selection)
+  const slot = parsedSelection ? parsedSelection.slotIndex : 0
   const s = stockText[language]
   const [help, toggle] = useState(false)
   const [ghost, preview] = useState<{ r: Rack; p: Point; valid: boolean } | null>(null)
   const drag = useRef<Drag | null>(null)
   const c = plan.config,
-    h = c.orientation === "horizontal"
+    h = c.orientation === "horizontal",
+    totalSlots = slotsPerLevel(c)
   const active = plan.racks.find((r) => r.id === selected)
   const ratio =
     Math.max(
@@ -280,7 +308,7 @@ export default function Workspace({
         const offset = h
           ? (e.clientX - rect.left) / rect.width
           : (e.clientY - rect.top) / rect.height
-        const column = Math.min(c.columns - 1, Math.max(0, Math.floor(offset * c.columns)))
+        const column = Math.min(totalSlots - 1, Math.max(0, Math.floor(offset * totalSlots)))
         choose(d.rack.levels[level - 1].locations[column].id)
       }
     }
@@ -384,14 +412,14 @@ export default function Workspace({
                 }}
               >
                 {ratio * c.pallet_depth > 12 &&
-                  ratio * (c.pallet_width + c.slot_gap) * c.columns > 30 && <span>{r.id}</span>}
+                  ratio * (c.pallet_width + c.slot_gap) * totalSlots > 30 && <span>{r.id}</span>}
                 {selected === r.id && (
                   <i
                     className="slotCursor"
                     style={
                       h
-                        ? { left: (slot * 100) / c.columns + "%", width: 100 / c.columns + "%" }
-                        : { top: (slot * 100) / c.columns + "%", height: 100 / c.columns + "%" }
+                        ? { left: (slot * 100) / totalSlots + "%", width: 100 / totalSlots + "%" }
+                        : { top: (slot * 100) / totalSlots + "%", height: 100 / totalSlots + "%" }
                     }
                   />
                 )}

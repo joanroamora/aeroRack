@@ -28,6 +28,13 @@ test("fleet playback partitions tasks without overlap and keeps values when chan
   await page.getByLabel("Reserva").fill("35")
   await page.getByLabel("Gama del escenario").selectOption("mid")
   await expect(page.getByLabel("Tarea asignada")).toHaveValue("rack_inspection")
+  // Default omits Level 1 (picking floor): verify 160 stops across L2-L3 starting at 2.7 m, then authorize L1.
+  await expect(page.locator('[data-fleet-l1="omit"]')).toHaveAttribute("aria-pressed", "true")
+  await runPaused(page)
+  await page.getByLabel("Siguiente estado").click()
+  await expect(page.locator(".flightStatus")).toContainText("2.7 m")
+  await page.locator('[data-fleet-l1="authorize"]').click()
+  await expect(page.locator('[data-fleet-l1="authorize"]')).toHaveAttribute("aria-pressed", "true")
   await runPaused(page)
   await page.getByLabel("Siguiente estado").click()
   await expect(page.locator(".flightStatus")).toContainText("En vuelo")

@@ -409,6 +409,7 @@ function App() {
             close={() => open(false)}
             ports={plan.stations.length * plan.config.capacity}
             gates={plan.gates.length}
+            levels={plan.config.levels}
           />
         ) : inventory && plan ? (
           <Panel
